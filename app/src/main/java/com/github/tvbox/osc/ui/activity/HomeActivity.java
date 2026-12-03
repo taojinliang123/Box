@@ -456,7 +456,7 @@ public class HomeActivity extends BaseActivity {
             @Override
             public void run() {
                 try {
-                    com.lzy.okgo.model.Response response = com.lzy.okgo.OkGo.<String>get(updateUrl).execute();
+                    okhttp3.Response response = com.lzy.okgo.OkGo.<String>get(updateUrl).execute();
                     if (response == null || response.body() == null) return;
                     org.json.JSONObject root = new org.json.JSONObject(response.body().string());
                     org.json.JSONObject up = root.optJSONObject("Update");

@@ -4,7 +4,7 @@ import android.util.Xml;
 
 import com.github.tvbox.osc.bean.Epginfo;
 import com.lzy.okgo.OkGo;
-import com.lzy.okgo.model.Response;
+import okhttp3.Response;
 
 import org.xmlpull.v1.XmlPullParser;
 

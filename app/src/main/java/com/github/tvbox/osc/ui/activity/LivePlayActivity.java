@@ -2700,7 +2700,7 @@ public class LivePlayActivity extends BaseActivity {
             String url = "https://api.mymemory.translated.net/get?q="
                     + URLEncoder.encode(text, "UTF-8")
                     + "&langpair=" + URLEncoder.encode(lang + "|zh-CN", "UTF-8");
-            com.lzy.okgo.model.Response response = OkGo.<String>get(url).execute();
+            okhttp3.Response response = OkGo.<String>get(url).execute();
             if (response == null || response.body() == null) return null;
             org.json.JSONObject json = new org.json.JSONObject(response.body().string());
             org.json.JSONObject data = json.optJSONObject("responseData");

@@ -63,7 +63,7 @@ public class Xtream {
     }
 
     private static String get(String url) throws Exception {
-        com.lzy.okgo.model.Response response = OkGo.<String>get(url).execute();
+        okhttp3.Response response = OkGo.<String>get(url).execute();
         if (response == null || response.body() == null) throw new Exception("empty response");
         return response.body().string();
     }

@@ -17,7 +17,7 @@ import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
 import com.lzy.okgo.OkGo;
-import com.lzy.okgo.model.Response;
+import okhttp3.Response;
 
 import java.io.File;
 import java.io.FileOutputStream;

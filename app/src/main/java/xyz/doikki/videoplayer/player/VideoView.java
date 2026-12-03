@@ -23,4 +23,9 @@ public class VideoView extends BaseVideoView<AbstractPlayer> {
     public VideoView(@NonNull Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
     }
+
+    // 与 MyVideoView 同名方法对齐：供直播页读取当前播放器做音轨等操作
+    public AbstractPlayer getMediaPlayer() {
+        return mMediaPlayer;
+    }
 }
