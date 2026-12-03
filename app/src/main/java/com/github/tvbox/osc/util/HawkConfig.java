@@ -35,6 +35,10 @@ public class HawkConfig {
     public static final String IJK_CODEC = "ijk_codec";
     public static final String EXO_DECODE = "exo_decode"; // 硬解码 / 软解码
     public static final String MPV_DECODE = "mpv_decode"; // 硬解码 / 软解码
+    public static final String LIVE_RECONNECT = "live_reconnect"; // 断线重连档位 0关 1-5=1s/3s/5s/10s/20s
+    public static final String LIVE_SPEED_INDEX = "live_speed_index"; // 直播倍速档位下标
+    public static final String LIVE_TIME_SHIFT = "live_time_shift"; // 时移回看开关
+    public static final String LIVE_RTSP_TCP = "live_rtsp_tcp"; // RTSP 通道 true=TCP false=UDP
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //

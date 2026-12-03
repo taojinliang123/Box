@@ -63,6 +63,7 @@ public class BaseVideoView<P extends AbstractPlayer> extends FrameLayout
     public static final int SCREEN_SCALE_MATCH_PARENT = 3;
     public static final int SCREEN_SCALE_ORIGINAL = 4;
     public static final int SCREEN_SCALE_CENTER_CROP = 5;
+    public static final int SCREEN_SCALE_FILM = 6; // 电影 2.35:1
     protected int mCurrentScreenScaleType;
 
     protected int[] mVideoSize = {0, 0};

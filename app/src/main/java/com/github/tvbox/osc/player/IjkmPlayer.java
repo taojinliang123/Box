@@ -59,6 +59,8 @@ public class IjkmPlayer extends IjkPlayer {
         mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "dns_cache_clear", 1);
         mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "dns_cache_timeout", -1);
         mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT,"safe",0);
+        // RTSP 通道：TCP/UDP（偏好设置里切换，仅对 rtsp 源实际生效）
+        mMediaPlayer.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "rtsp_transport", Hawk.get(HawkConfig.LIVE_RTSP_TCP, true) ? "tcp" : "udp");
         super.setOptions();
     }
 

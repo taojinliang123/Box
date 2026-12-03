@@ -10,6 +10,9 @@ import android.view.SurfaceHolder;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.github.tvbox.osc.util.HawkConfig;
+import com.orhanobut.hawk.Hawk;
+
 import is.xyz.mpv.MPVLib;
 import xyz.doikki.videoplayer.player.AbstractPlayer;
 
@@ -55,6 +58,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         MPVLib.INSTANCE.setOptionString("profile", "fast");
         MPVLib.INSTANCE.setOptionString("gpu-context", "android");
         MPVLib.INSTANCE.setOptionString("hwdec", mSoftDecode ? "no" : "mediacodec-copy");
+        MPVLib.INSTANCE.setOptionString("rtsp-transport", Hawk.get(HawkConfig.LIVE_RTSP_TCP, true) ? "tcp" : "udp");
         MPVLib.INSTANCE.setOptionString("ao", "audiotrack");
         MPVLib.INSTANCE.setOptionString("sid", "no");
         MPVLib.INSTANCE.setOptionString("sub-auto", "no");

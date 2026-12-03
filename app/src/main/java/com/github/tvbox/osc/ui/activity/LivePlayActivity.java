@@ -173,6 +173,11 @@ public class LivePlayActivity extends BaseActivity {
 
     private boolean isSHIYI = false;
     private static String shiyi_time;//时移时间
+    // 断线重连：档位下标 -> 延迟毫秒（0=关）
+    private static final long[] LIVE_RECONNECT_DELAYS = {0, 1000, 3000, 5000, 10000, 20000};
+    private int liveReconnectAttempts = 0;
+    // 播放倍速档位（与设置面板「播放倍速」名单顺序一致）
+    static final float[] LIVE_SPEEDS = {1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 0.5f};
 
     private HashMap<String, String> setPlayHeaders(String url) {
         HashMap<String, String> header = new HashMap();
@@ -1073,6 +1078,11 @@ public class LivePlayActivity extends BaseActivity {
                     case VideoView.STATE_PAUSED:
                         break;
                     case VideoView.STATE_PREPARED:
+                        // 恢复记忆的倍速（1.0 档即下标 0，无需处理）
+                        int speedIndex = Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0);
+                        if (speedIndex > 0 && speedIndex < LIVE_SPEEDS.length) {
+                            mVideoView.setSpeed(LIVE_SPEEDS[speedIndex]);
+                        }
                         // takagen99 : Retrieve Video Resolution & Retrieve Video Duration
                         if (mVideoView.getVideoSize().length >= 2) {
                             tv_size.setText(mVideoView.getVideoSize()[0] + " x " + mVideoView.getVideoSize()[1]);
@@ -1094,6 +1104,7 @@ public class LivePlayActivity extends BaseActivity {
                     case VideoView.STATE_BUFFERED:
                     case VideoView.STATE_PLAYING:
                         currentLiveChangeSourceTimes = 0;
+                        liveReconnectAttempts = 0;
                         mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
                         mHandler.removeCallbacks(mConnectTimeoutReplayRun);
                         break;
@@ -1104,6 +1115,13 @@ public class LivePlayActivity extends BaseActivity {
                         // 自动解码：硬解出错先切软解原频道重试，不直接换源
                         if (livePlayerManager.tryAutoDecodeFallback(mVideoView)) {
                             replayChannel();
+                            break;
+                        }
+                        // 断线重连：先按档位延迟原频道重播，最多 3 次，之后才走超时换源
+                        int reconnectIndex = Hawk.get(HawkConfig.LIVE_RECONNECT, 0);
+                        if (reconnectIndex > 0 && reconnectIndex < LIVE_RECONNECT_DELAYS.length && liveReconnectAttempts < 3) {
+                            liveReconnectAttempts++;
+                            mHandler.postDelayed(mConnectTimeoutReplayRun, LIVE_RECONNECT_DELAYS[reconnectIndex]);
                             break;
                         }
                         if (Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2) == 0) {
@@ -1218,6 +1236,10 @@ public class LivePlayActivity extends BaseActivity {
                 if (now.compareTo(selectedData.startdateTime) < 0) {
 
                 } else {
+                    if (!Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true)) {
+                        Toast.makeText(LivePlayActivity.this, "时移回看已在偏好设置中关闭", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     mVideoView.release();
                     shiyi_time = shiyiStartdate + "-" + shiyiEnddate;
                     isSHIYI = true;
@@ -1257,6 +1279,10 @@ public class LivePlayActivity extends BaseActivity {
                 if (now.compareTo(selectedData.startdateTime) < 0) {
 
                 } else {
+                    if (!Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true)) {
+                        Toast.makeText(LivePlayActivity.this, "时移回看已在偏好设置中关闭", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     mVideoView.release();
                     shiyi_time = shiyiStartdate + "-" + shiyiEnddate;
                     isSHIYI = true;
@@ -1591,7 +1617,7 @@ public class LivePlayActivity extends BaseActivity {
 
     private void clickSettingItem(int position) {
         int settingGroupIndex = liveSettingGroupAdapter.getSelectedGroupIndex();
-        if (settingGroupIndex < 4) {
+        if (settingGroupIndex < 6) {
             if (position == liveSettingItemAdapter.getSelectedItemIndex())
                 return;
             liveSettingItemAdapter.selectItem(position, true, true);
@@ -1613,7 +1639,15 @@ public class LivePlayActivity extends BaseActivity {
             case 3://超时换源
                 Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, position);
                 break;
-            case 4://偏好设置
+            case 4://断线重连
+                Hawk.put(HawkConfig.LIVE_RECONNECT, position);
+                liveReconnectAttempts = 0;
+                break;
+            case 5://播放倍速
+                Hawk.put(HawkConfig.LIVE_SPEED_INDEX, position);
+                mVideoView.setSpeed(LIVE_SPEEDS[position]);
+                break;
+            case 6://偏好设置
                 boolean select = false;
                 switch (position) {
                     case 0:
@@ -1672,10 +1706,18 @@ public class LivePlayActivity extends BaseActivity {
 //                        }, liveHistory, idx);
 //                        dialog.show();
 //                        break;
+                    case 5:
+                        select = !Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true);
+                        Hawk.put(HawkConfig.LIVE_TIME_SHIFT, select);
+                        break;
+                    case 6:
+                        select = !Hawk.get(HawkConfig.LIVE_RTSP_TCP, true);
+                        Hawk.put(HawkConfig.LIVE_RTSP_TCP, select);
+                        break;
                 }
                 liveSettingItemAdapter.selectItem(position, select, false);
                 break;
-            case 5:// 直播历史 takagen99 : Live History
+            case 7:// 直播历史 takagen99 : Live History
                 switch (position) {
                     case 0:
                         // takagen99 : Added Live History list selection - 直播列表
@@ -1712,14 +1754,14 @@ public class LivePlayActivity extends BaseActivity {
                         break;
                 }
                 break;
-            case 6:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
+            case 8:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
                 switch (position) {
                     case 0:
                         startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
                         break;
                 }
                 break;
-            case 7:// 退出直播 takagen99 : Added Exit Option
+            case 9:// 退出直播 takagen99 : Added Exit Option
                 switch (position) {
                     case 0:
                         finish();
@@ -1853,13 +1895,15 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void initLiveSettingGroupList() {
-        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "超时换源", "偏好设置", "直播地址", "应用设置", "退出直播"));
+        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "超时换源", "断线重连", "播放倍速", "偏好设置", "直播地址", "应用设置", "退出直播"));
         ArrayList<ArrayList<String>> itemsArrayList = new ArrayList<>();
         ArrayList<String> sourceItems = new ArrayList<>();
-        ArrayList<String> scaleItems = new ArrayList<>(Arrays.asList("默认", "16:9", "4:3", "填充", "原始", "裁剪"));
+        ArrayList<String> scaleItems = new ArrayList<>(Arrays.asList("默认", "16:9", "4:3", "填充", "原始", "裁剪", "电影"));
         ArrayList<String> playerDecoderItems = new ArrayList<>(Arrays.asList("系统", "ijk硬解", "ijk软解", "exo硬解", "exo软解", "mpv硬解", "mpv软解", "自动"));
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码"));
+        ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
+        ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
@@ -1867,6 +1911,8 @@ public class LivePlayActivity extends BaseActivity {
         itemsArrayList.add(scaleItems);
         itemsArrayList.add(playerDecoderItems);
         itemsArrayList.add(timeoutItems);
+        itemsArrayList.add(reconnectItems);
+        itemsArrayList.add(speedItems);
         itemsArrayList.add(personalSettingItems);
         itemsArrayList.add(liveAdd);
         itemsArrayList.add(appSetting);
@@ -1888,11 +1934,15 @@ public class LivePlayActivity extends BaseActivity {
             liveSettingGroupList.add(liveSettingGroup);
         }
         liveSettingGroupList.get(3).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2)).setItemSelected(true);
-        liveSettingGroupList.get(4).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
-        liveSettingGroupList.get(4).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
-        liveSettingGroupList.get(4).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
-        liveSettingGroupList.get(4).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
-        liveSettingGroupList.get(4).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false));
+        liveSettingGroupList.get(4).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_RECONNECT, 0)).setItemSelected(true);
+        liveSettingGroupList.get(5).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0)).setItemSelected(true);
+        liveSettingGroupList.get(6).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(6).setItemSelected(Hawk.get(HawkConfig.LIVE_RTSP_TCP, true));
     }
 
     private void loadCurrentSourceList() {

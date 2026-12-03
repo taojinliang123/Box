@@ -83,6 +83,13 @@ public class MeasureHelper {
                     height = width * mVideoHeight / mVideoWidth;
                 }
                 break;
+            case VideoView.SCREEN_SCALE_FILM: // 电影 2.35:1
+                if (height > width * 100 / 235) {
+                    height = width * 100 / 235;
+                } else {
+                    width = height * 235 / 100;
+                }
+                break;
         }
         return new int[]{width, height};
     }
