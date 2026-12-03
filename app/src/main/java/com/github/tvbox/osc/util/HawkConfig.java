@@ -39,6 +39,8 @@ public class HawkConfig {
     public static final String LIVE_SPEED_INDEX = "live_speed_index"; // 直播倍速档位下标
     public static final String LIVE_TIME_SHIFT = "live_time_shift"; // 时移回看开关
     public static final String LIVE_RTSP_TCP = "live_rtsp_tcp"; // RTSP 通道 true=TCP false=UDP
+    public static final String LIVE_TRACK_MEMORY = "live_track_memory"; // 轨道记忆开关（按频道地址记音轨）
+    public static final String LIVE_TRACK_MEMORY_MAP = "live_track_memory_map"; // 频道地址 -> 音轨 trackId
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //

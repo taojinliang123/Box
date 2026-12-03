@@ -39,6 +39,11 @@ import com.github.tvbox.osc.bean.LivePlayerManager;
 import com.github.tvbox.osc.bean.LiveSettingGroup;
 import com.github.tvbox.osc.bean.LiveSettingItem;
 import com.github.tvbox.osc.event.RefreshEvent;
+import com.github.tvbox.osc.player.EXOmPlayer;
+import com.github.tvbox.osc.player.IjkmPlayer;
+import com.github.tvbox.osc.player.MpvPlayer;
+import com.github.tvbox.osc.player.TrackInfo;
+import com.github.tvbox.osc.player.TrackInfoBean;
 import com.github.tvbox.osc.player.controller.LiveController;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
@@ -87,6 +92,8 @@ import java.util.Iterator;
 import java.util.TimeZone;
 
 import kotlin.Pair;
+import xyz.doikki.videoplayer.player.AbstractPlayer;
+import xyz.doikki.videoplayer.player.AndroidMediaPlayer;
 import xyz.doikki.videoplayer.player.VideoView;
 import xyz.doikki.videoplayer.util.PlayerUtils;
 
@@ -178,6 +185,8 @@ public class LivePlayActivity extends BaseActivity {
     private int liveReconnectAttempts = 0;
     // 播放倍速档位（与设置面板「播放倍速」名单顺序一致）
     static final float[] LIVE_SPEEDS = {1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 0.5f};
+    // 当前频道可用的音轨（打开设置面板时刷新，供「音轨」组点选）
+    private List<TrackInfoBean> currentAudioTracks = new ArrayList<>();
 
     private HashMap<String, String> setPlayHeaders(String url) {
         HashMap<String, String> header = new HashMap();
@@ -987,6 +996,7 @@ public class LivePlayActivity extends BaseActivity {
             if (!isCurrentLiveChannelValid()) return;
             //重新载入默认状态
             loadCurrentSourceList();
+            loadCurrentTrackList();
             liveSettingGroupAdapter.setNewData(liveSettingGroupList);
             selectSettingGroup(0, false);
             mSettingGroupView.scrollToPosition(0);
@@ -1083,6 +1093,8 @@ public class LivePlayActivity extends BaseActivity {
                         if (speedIndex > 0 && speedIndex < LIVE_SPEEDS.length) {
                             mVideoView.setSpeed(LIVE_SPEEDS[speedIndex]);
                         }
+                        // 轨道记忆：恢复这个频道上次选的音轨
+                        restoreAudioTrackMemory();
                         // takagen99 : Retrieve Video Resolution & Retrieve Video Duration
                         if (mVideoView.getVideoSize().length >= 2) {
                             tv_size.setText(mVideoView.getVideoSize()[0] + " x " + mVideoView.getVideoSize()[1]);
@@ -1617,7 +1629,7 @@ public class LivePlayActivity extends BaseActivity {
 
     private void clickSettingItem(int position) {
         int settingGroupIndex = liveSettingGroupAdapter.getSelectedGroupIndex();
-        if (settingGroupIndex < 6) {
+        if (settingGroupIndex < 7) {
             if (position == liveSettingItemAdapter.getSelectedItemIndex())
                 return;
             liveSettingItemAdapter.selectItem(position, true, true);
@@ -1636,18 +1648,25 @@ public class LivePlayActivity extends BaseActivity {
                 mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
                 mVideoView.start();
                 break;
-            case 3://超时换源
+            case 3://音轨
+                if (position >= 0 && position < currentAudioTracks.size()) {
+                    TrackInfoBean bean = currentAudioTracks.get(position);
+                    applyAudioTrack(bean);
+                    saveAudioTrackMemory(bean);
+                }
+                break;
+            case 4://超时换源
                 Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, position);
                 break;
-            case 4://断线重连
+            case 5://断线重连
                 Hawk.put(HawkConfig.LIVE_RECONNECT, position);
                 liveReconnectAttempts = 0;
                 break;
-            case 5://播放倍速
+            case 6://播放倍速
                 Hawk.put(HawkConfig.LIVE_SPEED_INDEX, position);
                 mVideoView.setSpeed(LIVE_SPEEDS[position]);
                 break;
-            case 6://偏好设置
+            case 7://偏好设置
                 boolean select = false;
                 switch (position) {
                     case 0:
@@ -1714,10 +1733,14 @@ public class LivePlayActivity extends BaseActivity {
                         select = !Hawk.get(HawkConfig.LIVE_RTSP_TCP, true);
                         Hawk.put(HawkConfig.LIVE_RTSP_TCP, select);
                         break;
+                    case 7:
+                        select = !Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false);
+                        Hawk.put(HawkConfig.LIVE_TRACK_MEMORY, select);
+                        break;
                 }
                 liveSettingItemAdapter.selectItem(position, select, false);
                 break;
-            case 7:// 直播历史 takagen99 : Live History
+            case 8:// 直播历史 takagen99 : Live History
                 switch (position) {
                     case 0:
                         // takagen99 : Added Live History list selection - 直播列表
@@ -1754,14 +1777,14 @@ public class LivePlayActivity extends BaseActivity {
                         break;
                 }
                 break;
-            case 8:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
+            case 9:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
                 switch (position) {
                     case 0:
                         startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
                         break;
                 }
                 break;
-            case 9:// 退出直播 takagen99 : Added Exit Option
+            case 10:// 退出直播 takagen99 : Added Exit Option
                 switch (position) {
                     case 0:
                         finish();
@@ -1895,7 +1918,7 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void initLiveSettingGroupList() {
-        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "超时换源", "断线重连", "播放倍速", "偏好设置", "直播地址", "应用设置", "退出直播"));
+        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "音轨", "超时换源", "断线重连", "播放倍速", "偏好设置", "直播地址", "应用设置", "退出直播"));
         ArrayList<ArrayList<String>> itemsArrayList = new ArrayList<>();
         ArrayList<String> sourceItems = new ArrayList<>();
         ArrayList<String> scaleItems = new ArrayList<>(Arrays.asList("默认", "16:9", "4:3", "填充", "原始", "裁剪", "电影"));
@@ -1903,13 +1926,14 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
         itemsArrayList.add(sourceItems);
         itemsArrayList.add(scaleItems);
         itemsArrayList.add(playerDecoderItems);
+        itemsArrayList.add(new ArrayList<String>());
         itemsArrayList.add(timeoutItems);
         itemsArrayList.add(reconnectItems);
         itemsArrayList.add(speedItems);
@@ -1933,16 +1957,17 @@ public class LivePlayActivity extends BaseActivity {
             liveSettingGroup.setLiveSettingItems(liveSettingItemList);
             liveSettingGroupList.add(liveSettingGroup);
         }
-        liveSettingGroupList.get(3).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2)).setItemSelected(true);
-        liveSettingGroupList.get(4).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_RECONNECT, 0)).setItemSelected(true);
-        liveSettingGroupList.get(5).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0)).setItemSelected(true);
-        liveSettingGroupList.get(6).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(6).setItemSelected(Hawk.get(HawkConfig.LIVE_RTSP_TCP, true));
+        liveSettingGroupList.get(4).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2)).setItemSelected(true);
+        liveSettingGroupList.get(5).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_RECONNECT, 0)).setItemSelected(true);
+        liveSettingGroupList.get(6).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0)).setItemSelected(true);
+        liveSettingGroupList.get(7).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(6).setItemSelected(Hawk.get(HawkConfig.LIVE_RTSP_TCP, true));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(7).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
     }
 
     private void loadCurrentSourceList() {
@@ -1955,6 +1980,80 @@ public class LivePlayActivity extends BaseActivity {
             liveSettingItemList.add(liveSettingItem);
         }
         liveSettingGroupList.get(0).setLiveSettingItems(liveSettingItemList);
+    }
+
+    private TrackInfo currentTrackInfo() {
+        try {
+            AbstractPlayer player = mVideoView.getMediaPlayer();
+            if (player instanceof IjkmPlayer) return ((IjkmPlayer) player).getTrackInfo();
+            if (player instanceof EXOmPlayer) return ((EXOmPlayer) player).getTrackInfo();
+            if (player instanceof MpvPlayer) return ((MpvPlayer) player).getTrackInfo();
+            if (player instanceof AndroidMediaPlayer) return ((AndroidMediaPlayer) player).getTrackInfo();
+        } catch (Exception e) {
+        }
+        return null;
+    }
+
+    private void loadCurrentTrackList() {
+        currentAudioTracks = new ArrayList<>();
+        TrackInfo trackInfo = currentTrackInfo();
+        if (trackInfo != null && trackInfo.getAudio() != null) {
+            currentAudioTracks = trackInfo.getAudio();
+        }
+        ArrayList<LiveSettingItem> liveSettingItemList = new ArrayList<>();
+        if (currentAudioTracks.isEmpty()) {
+            LiveSettingItem liveSettingItem = new LiveSettingItem();
+            liveSettingItem.setItemIndex(0);
+            liveSettingItem.setItemName("无可用音轨");
+            liveSettingItemList.add(liveSettingItem);
+        } else {
+            for (int j = 0; j < currentAudioTracks.size(); j++) {
+                TrackInfoBean bean = currentAudioTracks.get(j);
+                LiveSettingItem liveSettingItem = new LiveSettingItem();
+                liveSettingItem.setItemIndex(j);
+                liveSettingItem.setItemName(bean.name + (bean.language == null || bean.language.isEmpty() ? "" : " " + bean.language));
+                liveSettingItem.setItemSelected(bean.selected);
+                liveSettingItemList.add(liveSettingItem);
+            }
+        }
+        if (liveSettingGroupList.size() > 3)
+            liveSettingGroupList.get(3).setLiveSettingItems(liveSettingItemList);
+    }
+
+    private void applyAudioTrack(TrackInfoBean bean) {
+        try {
+            AbstractPlayer player = mVideoView.getMediaPlayer();
+            if (player instanceof IjkmPlayer) ((IjkmPlayer) player).setTrack(bean.trackId);
+            else if (player instanceof EXOmPlayer) ((EXOmPlayer) player).selectExoTrack(bean);
+            else if (player instanceof MpvPlayer) ((MpvPlayer) player).setTrack(bean.trackId);
+            else if (player instanceof AndroidMediaPlayer) ((AndroidMediaPlayer) player).setTrack(bean.trackId);
+            for (TrackInfoBean b : currentAudioTracks) b.selected = b.trackId == bean.trackId;
+        } catch (Exception e) {
+        }
+    }
+
+    private void saveAudioTrackMemory(TrackInfoBean bean) {
+        if (!Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false)) return;
+        HashMap<String, Integer> map = Hawk.get(HawkConfig.LIVE_TRACK_MEMORY_MAP, new HashMap<String, Integer>());
+        map.put(currentLiveChannelItem.getUrl(), bean.trackId);
+        Hawk.put(HawkConfig.LIVE_TRACK_MEMORY_MAP, map);
+    }
+
+    private void restoreAudioTrackMemory() {
+        if (!Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false)) return;
+        HashMap<String, Integer> map = Hawk.get(HawkConfig.LIVE_TRACK_MEMORY_MAP, null);
+        if (map == null) return;
+        Integer trackId = map.get(currentLiveChannelItem.getUrl());
+        if (trackId == null) return;
+        TrackInfo trackInfo = currentTrackInfo();
+        if (trackInfo == null || trackInfo.getAudio() == null) return;
+        for (TrackInfoBean bean : trackInfo.getAudio()) {
+            if (bean.trackId == trackId && !bean.selected) {
+                currentAudioTracks = trackInfo.getAudio();
+                applyAudioTrack(bean);
+                break;
+            }
+        }
     }
 
     void showTime() {
