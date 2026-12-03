@@ -47,6 +47,9 @@ public class HawkConfig {
     public static final String LIVE_HIDE_NUMBER = "live_hide_number"; // 隐藏频道编号
     public static final String LIVE_INFO_STYLE = "live_info_style"; // 信息面板风格 0标准 1简洁 2详细
     public static final String LIVE_TEXT_SIZE = "live_text_size"; // 频道列表文字大小偏移 -6..6
+    public static final String LIVE_LOCAL_VIDEO = "live_local_video"; // 本地视频（videoFile 文件夹）
+    public static final String LIVE_LOCAL_MUSIC = "live_local_music"; // 本地音乐（musicFile 文件夹）
+    public static final String LIVE_AUDIO_WALLPAPER = "live_audio_wallpaper"; // 音频壁纸（纯音频频道显示壁纸代替黑屏）
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //

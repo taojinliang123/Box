@@ -15,6 +15,22 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <FrameLayout
+        android:id="@+id/audioWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/shape_audio_wallpaper"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_wallpaper_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textColor="#CCFFFFFF"
+            android:textSize="28sp" />
+    </FrameLayout>
+
     <TextView
         android:id="@+id/tv_selected_channel"
         android:layout_width="wrap_content"

@@ -88,6 +88,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -156,6 +157,8 @@ public class LivePlayActivity extends BaseActivity {
     private LinearLayout tvBottomLayout;
     private ImageView tv_logo;
     private android.widget.LinearLayout ll_line1;
+    private View audioWallpaper;
+    private TextView tv_wallpaper_name;
     private android.widget.LinearLayout ll_line3;
     private TextView tv_sys_time;
     private TextView tv_size;
@@ -282,6 +285,8 @@ public class LivePlayActivity extends BaseActivity {
         tv_channelnum = findViewById(R.id.tv_channel_number); //底部数字
         tv_logo = findViewById(R.id.tv_logo);
         ll_line1 = findViewById(R.id.ll_line1);
+        audioWallpaper = findViewById(R.id.audioWallpaper);
+        tv_wallpaper_name = findViewById(R.id.tv_wallpaper_name);
         ll_line3 = findViewById(R.id.ll_line3);
         tv_curr_time = findViewById(R.id.tv_current_program_time);
         tv_curr_name = findViewById(R.id.tv_current_program_name);
@@ -994,6 +999,7 @@ public class LivePlayActivity extends BaseActivity {
 
     private boolean replayChannel() {
         if (mVideoView == null) return true;
+        if (audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
         mVideoView.release();
         currentLiveChannelItem = getLiveChannels(currentChannelGroupIndex).get(currentLiveChannelIndex);
         Hawk.put(HawkConfig.LIVE_CHANNEL, currentLiveChannelItem.getChannelName());
@@ -1025,6 +1031,7 @@ public class LivePlayActivity extends BaseActivity {
             return true;
         }
         if (mVideoView == null) return true;
+        if (audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
         mVideoView.release();
         if (!changeSource) {
             currentChannelGroupIndex = channelGroupIndex;
@@ -1195,6 +1202,22 @@ public class LivePlayActivity extends BaseActivity {
                         }
                         // 轨道记忆：恢复这个频道上次选的音轨
                         restoreAudioTrackMemory();
+                        // 音频壁纸：起播后仍无画面尺寸（纯音频流）则显示壁纸代替黑屏
+                        mHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true) || audioWallpaper == null) return;
+                                try {
+                                    int[] size = mVideoView.getVideoSize();
+                                    if ((size == null || size.length < 2 || size[0] <= 0 || size[1] <= 0) && mVideoView.isPlaying()) {
+                                        if (tv_wallpaper_name != null && currentLiveChannelItem != null)
+                                            tv_wallpaper_name.setText(currentLiveChannelItem.getChannelName());
+                                        audioWallpaper.setVisibility(View.VISIBLE);
+                                    }
+                                } catch (Throwable th) {
+                                }
+                            }
+                        }, 2000);
                         // takagen99 : Retrieve Video Resolution & Retrieve Video Duration
                         if (mVideoView.getVideoSize().length >= 2) {
                             tv_size.setText(mVideoView.getVideoSize()[0] + " x " + mVideoView.getVideoSize()[1]);
@@ -1865,6 +1888,19 @@ public class LivePlayActivity extends BaseActivity {
                         if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
                         break;
                     }
+                    case 14:
+                        select = !Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true);
+                        Hawk.put(HawkConfig.LIVE_LOCAL_VIDEO, select);
+                        break;
+                    case 15:
+                        select = !Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true);
+                        Hawk.put(HawkConfig.LIVE_LOCAL_MUSIC, select);
+                        break;
+                    case 16:
+                        select = !Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true);
+                        Hawk.put(HawkConfig.LIVE_AUDIO_WALLPAPER, select);
+                        if (!select && audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
+                        break;
                     case 13: {
                         int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
                         Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
@@ -1994,6 +2030,7 @@ public class LivePlayActivity extends BaseActivity {
         } else {
             liveChannelGroupList.clear();
             liveChannelGroupList.addAll(list);
+            appendLocalMediaGroups();
             showSuccess();
             initLiveState();
         }
@@ -2064,6 +2101,77 @@ public class LivePlayActivity extends BaseActivity {
         });
     }
 
+    // 本地媒体：扫描存储根目录 videoFile/musicFile 文件夹，追加为本地分组（酷9 同款约定）
+    private void appendLocalMediaGroups() {
+        try {
+            int total = 0;
+            for (LiveChannelGroup g : liveChannelGroupList) {
+                if (g.getLiveChannels() != null) total += g.getLiveChannels().size();
+            }
+            if (Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true)) {
+                LiveChannelGroup group = buildLocalGroup("本地视频", "videoFile",
+                        new String[]{".mp4", ".mkv", ".ts", ".flv", ".avi", ".mov", ".webm", ".m3u8"}, total);
+                if (group != null) {
+                    total += group.getLiveChannels().size();
+                    liveChannelGroupList.add(group);
+                }
+            }
+            if (Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true)) {
+                LiveChannelGroup group = buildLocalGroup("本地音乐", "musicFile",
+                        new String[]{".mp3", ".flac", ".aac", ".m4a", ".wav", ".ogg"}, total);
+                if (group != null) liveChannelGroupList.add(group);
+            }
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+    }
+
+    private LiveChannelGroup buildLocalGroup(String groupName, String folderName, String[] extensions, int numStart) {
+        File dir = new File(android.os.Environment.getExternalStorageDirectory(), folderName);
+        File[] files = dir.listFiles();
+        if (files == null || files.length == 0) return null;
+        java.util.Arrays.sort(files, new java.util.Comparator<File>() {
+            @Override
+            public int compare(File a, File b) {
+                return a.getName().compareToIgnoreCase(b.getName());
+            }
+        });
+        ArrayList<LiveChannelItem> items = new ArrayList<>();
+        int num = numStart;
+        for (File file : files) {
+            if (!file.isFile()) continue;
+            String lower = file.getName().toLowerCase(java.util.Locale.ROOT);
+            boolean match = false;
+            for (String ext : extensions) {
+                if (lower.endsWith(ext)) {
+                    match = true;
+                    break;
+                }
+            }
+            if (!match) continue;
+            LiveChannelItem item = new LiveChannelItem();
+            String name = file.getName();
+            int dot = name.lastIndexOf('.');
+            item.setChannelName(dot > 0 ? name.substring(0, dot) : name);
+            item.setChannelIndex(items.size());
+            item.setChannelNum(++num);
+            ArrayList<String> urls = new ArrayList<>();
+            urls.add(android.net.Uri.fromFile(file).toString());
+            item.setChannelUrls(urls);
+            ArrayList<String> names = new ArrayList<>();
+            names.add("本地");
+            item.setChannelSourceNames(names);
+            items.add(item);
+        }
+        if (items.isEmpty()) return null;
+        LiveChannelGroup group = new LiveChannelGroup();
+        group.setGroupName(groupName);
+        group.setGroupPassword("");
+        group.setGroupIndex(liveChannelGroupList.size());
+        group.setLiveChannels(items);
+        return group;
+    }
+
     // 列表文本（txt/m3u 或 Xtream 拼出的 m3u）统一入口：解析、建组、进入直播
     private void onLivesLoaded(String content) {
         JsonArray livesArray;
@@ -2080,6 +2188,7 @@ public class LivePlayActivity extends BaseActivity {
         }
         liveChannelGroupList.clear();
         liveChannelGroupList.addAll(list);
+        appendLocalMediaGroups();
 
         mHandler.post(new Runnable() {
             @Override
@@ -2155,7 +2264,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板", "本地视频", "本地音乐", "音频壁纸"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅", "频道搜索"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
@@ -2206,6 +2315,9 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(7).getLiveSettingItems().get(12).setItemName("文字大小（" + (initTextSize > 0 ? "+" + initTextSize : "" + initTextSize) + "）");
         String[] initStyleNames = {"标准", "简洁", "详细"};
         liveSettingGroupList.get(7).getLiveSettingItems().get(13).setItemName("信息面板（" + initStyleNames[Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0)] + "）");
+        liveSettingGroupList.get(7).getLiveSettingItems().get(14).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(15).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(16).setItemSelected(Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true));
     }
 
     private void startLiveRecord() {
