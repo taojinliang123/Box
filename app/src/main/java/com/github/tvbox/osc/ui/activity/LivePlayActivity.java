@@ -443,6 +443,12 @@ public class LivePlayActivity extends BaseActivity {
 
     private long mExitTime = 0;
 
+    @Override
+    public void finish() {
+        com.github.tvbox.osc.util.BootLog.log(this, "LivePlayActivity.finish() called:\n" + com.github.tvbox.osc.util.BootLog.stack());
+        super.finish();
+    }
+
     private void exit() {
         // 壳配置退出图：先全屏展示约 1.2 秒再走原退出流程
         String exitPng = com.github.tvbox.osc.util.ShellConfig.exitPng();
@@ -2063,6 +2069,7 @@ public class LivePlayActivity extends BaseActivity {
 
     private void initLiveChannelList() {
         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
+        com.github.tvbox.osc.util.BootLog.log(this, "initLiveChannelList: groups=" + list.size());
         if (list.isEmpty()) {
             // 独立直播地址冷启动加载：没有点播接口时 ApiConfig 的频道列表永远为空，
             // 而 Hawk 里的 LIVE_URL 原本只在接口解析时才被消费——纯直播用户在设置里填了地址、
@@ -2090,6 +2097,7 @@ public class LivePlayActivity extends BaseActivity {
             return;
         }
 
+        com.github.tvbox.osc.util.BootLog.log(this, "initLiveChannelList: normal branch, groups=" + list.size());
         if (list.size() == 1 && list.get(0).getGroupName().startsWith("http://127.0.0.1")) {
             loadProxyLives(list.get(0).getGroupName());
         } else {
@@ -2246,6 +2254,7 @@ public class LivePlayActivity extends BaseActivity {
 
         ApiConfig.get().loadLives(livesArray);
         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
+        com.github.tvbox.osc.util.BootLog.log(this, "onLivesLoaded: contentLen=" + (content == null ? -1 : content.length()) + ", groups=" + list.size());
         if (list.isEmpty()) {
             // 同 initLiveChannelList：解析不到频道也不退出，留在直播页（理由同上）
             appendLocalMediaGroups();
