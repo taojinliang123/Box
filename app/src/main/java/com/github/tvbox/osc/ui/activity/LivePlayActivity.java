@@ -4,8 +4,13 @@ import static xyz.doikki.videoplayer.util.PlayerUtils.stringForTimeVod;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.util.Base64;
@@ -44,6 +49,8 @@ import com.github.tvbox.osc.player.IjkmPlayer;
 import com.github.tvbox.osc.player.MpvPlayer;
 import com.github.tvbox.osc.player.TrackInfo;
 import com.github.tvbox.osc.player.TrackInfoBean;
+import androidx.core.app.NotificationCompat;
+
 import com.github.tvbox.osc.player.controller.LiveController;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
@@ -398,6 +405,10 @@ public class LivePlayActivity extends BaseActivity {
     private long mExitTime = 0;
 
     private void exit() {
+        if (Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false)) {
+            super.onBackPressed();
+            return;
+        }
         if (System.currentTimeMillis() - mExitTime < 2000) {
             super.onBackPressed();
         } else {
@@ -508,6 +519,7 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        cancelBackgroundNotification();
         if (mVideoView != null) {
             mVideoView.resume();
         }
@@ -523,7 +535,11 @@ public class LivePlayActivity extends BaseActivity {
     protected void onPause() {
         super.onPause();
         if (mVideoView != null) {
-            if (supportsPiPMode()) {
+            boolean backgroundPlay = Hawk.get(HawkConfig.BACKGROUND_PLAY_TYPE, 0) == 1;
+            if (backgroundPlay && !isFinishing()) {
+                // 后台播放（听电视）：不暂停，挂通知方便切回
+                showBackgroundNotification();
+            } else if (supportsPiPMode()) {
                 if (isInPictureInPictureMode()) {
                     // Continue playback
                     mVideoView.resume();
@@ -534,6 +550,42 @@ public class LivePlayActivity extends BaseActivity {
             } else {
                 mVideoView.pause();
             }
+        }
+    }
+
+    private static final int BG_NOTIFY_ID = 9001;
+    private static final String BG_CHANNEL_ID = "live_background_play";
+
+    private void showBackgroundNotification() {
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(BG_CHANNEL_ID, "后台播放", NotificationManager.IMPORTANCE_LOW);
+                manager.createNotificationChannel(channel);
+            }
+            Intent intent = new Intent(this, LivePlayActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent pending = PendingIntent.getActivity(this, 0, intent,
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+            String title = channel_Name != null ? channel_Name.getChannelName() : getString(R.string.app_name);
+            NotificationCompat.Builder builder = new NotificationCompat.Builder(this, BG_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_media_play)
+                    .setContentTitle(title)
+                    .setContentText("后台播放中，点击回到直播")
+                    .setContentIntent(pending)
+                    .setOngoing(true)
+                    .setPriority(NotificationCompat.PRIORITY_LOW);
+            manager.notify(BG_NOTIFY_ID, builder.build());
+        } catch (Exception e) {
+        }
+    }
+
+    private void cancelBackgroundNotification() {
+        try {
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(BG_NOTIFY_ID);
+        } catch (Exception e) {
         }
     }
 
@@ -1762,6 +1814,14 @@ public class LivePlayActivity extends BaseActivity {
                         select = !Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false);
                         Hawk.put(HawkConfig.LIVE_TRACK_MEMORY, select);
                         break;
+                    case 8:
+                        select = !Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false);
+                        Hawk.put(HawkConfig.LIVE_QUICK_EXIT, select);
+                        break;
+                    case 9:
+                        select = !Hawk.get(HawkConfig.LIVE_BOOT_START, false);
+                        Hawk.put(HawkConfig.LIVE_BOOT_START, select);
+                        break;
                 }
                 liveSettingItemAdapter.selectItem(position, select, false);
                 break;
@@ -1961,6 +2021,17 @@ public class LivePlayActivity extends BaseActivity {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void refresh(RefreshEvent event) {
+        if (event.type == RefreshEvent.TYPE_PUSH_URL) {
+            // 遥控/网页推送的地址直接在直播页播放（纯直播下不再经 HomeActivity）
+            String pushUrl = event.obj == null ? "" : event.obj.toString();
+            if (!pushUrl.isEmpty() && mVideoView != null) {
+                mVideoView.release();
+                mVideoView.setUrl(pushUrl, setPlayHeaders(pushUrl));
+                mVideoView.start();
+                Toast.makeText(mContext, "正在播放推送地址", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
         if (event.type == RefreshEvent.TYPE_LIVEPLAY_UPDATE) {
             Bundle bundle = (Bundle) event.obj;
             int channelGroupIndex = bundle.getInt("groupIndex", 0);
@@ -2013,7 +2084,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
@@ -2055,6 +2126,8 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(7).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
         liveSettingGroupList.get(7).getLiveSettingItems().get(6).setItemSelected(Hawk.get(HawkConfig.LIVE_RTSP_TCP, true));
         liveSettingGroupList.get(7).getLiveSettingItems().get(7).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(8).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(9).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
     }
 
     private void loadCurrentSourceList() {
