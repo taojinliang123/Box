@@ -41,6 +41,17 @@ public class CrashHandler implements Thread.UncaughtExceptionHandler {
             PrintWriter writer = new PrintWriter(new FileWriter(file, false));
             throwable.printStackTrace(writer);
             writer.close();
+            // 再写一份到外部应用目录（Android/data/<包名>/files/last_crash.txt），
+            // 文件管理器可直接打开、便于把崩溃日志发出来定位
+            try {
+                File extDir = appContext.getExternalFilesDir(null);
+                if (extDir != null) {
+                    PrintWriter extWriter = new PrintWriter(new FileWriter(new File(extDir, "last_crash.txt"), false));
+                    throwable.printStackTrace(extWriter);
+                    extWriter.close();
+                }
+            } catch (Throwable ignored) {
+            }
 
             Intent intent = new Intent(appContext, CrashActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
