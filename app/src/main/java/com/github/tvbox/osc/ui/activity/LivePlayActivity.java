@@ -56,6 +56,7 @@ import com.github.tvbox.osc.player.controller.LiveController;
 import com.github.tvbox.osc.asr.AsrModelManager;
 import com.github.tvbox.osc.asr.LiveAsrEngine;
 import com.github.tvbox.osc.record.LiveRecordService;
+import com.github.tvbox.osc.util.LiveSniffer;
 import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
@@ -165,6 +166,8 @@ public class LivePlayActivity extends BaseActivity {
     private android.widget.ImageView exitImageView;
     private boolean exitImageShown = false;
     private TextView tv_ai_caption;
+    private LiveSniffer liveSniffer;
+    private String currentPlayUrl = "";
     private LiveAsrEngine asrEngine;
     private boolean asrOn = false;
     private final Runnable mHideCaptionRun = new Runnable() {
@@ -1074,10 +1077,8 @@ public class LivePlayActivity extends BaseActivity {
         }
 
         getEpg(new Date());
-        mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
         showChannelInfo();
-        mVideoView.start();
-        restartAsrIfOn();
+        playChannelUrl(currentLiveChannelItem.getUrl());
         return true;
     }
 
@@ -1115,10 +1116,8 @@ public class LivePlayActivity extends BaseActivity {
         }
 
         getEpg(new Date());
-        mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
         showChannelInfo();
-        mVideoView.start();
-        restartAsrIfOn();
+        playChannelUrl(currentLiveChannelItem.getUrl());
         return true;
     }
 
@@ -2621,7 +2620,49 @@ public class LivePlayActivity extends BaseActivity {
 
     private void restartAsrIfOn() {
         if (asrOn && asrEngine != null && currentLiveChannelItem != null) {
-            asrEngine.start(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
+            String asrUrl = currentPlayUrl == null || currentPlayUrl.isEmpty()
+                    ? currentLiveChannelItem.getUrl() : currentPlayUrl;
+            asrEngine.start(asrUrl, setPlayHeaders(currentLiveChannelItem.getUrl()));
+        }
+    }
+
+    // 播放地址分发：直链直接播，非直链（网页源）先嗅探出真实流地址再播
+    private void playChannelUrl(final String url) {
+        stopLiveSniff();
+        if (LiveSniffer.isDirectUrl(url)) {
+            currentPlayUrl = url;
+            mVideoView.setUrl(url, setPlayHeaders(url));
+            mVideoView.start();
+            restartAsrIfOn();
+            return;
+        }
+        currentPlayUrl = "";
+        Toast.makeText(mContext, "正在解析播放地址…", Toast.LENGTH_SHORT).show();
+        liveSniffer = new LiveSniffer(this);
+        liveSniffer.sniff(url, setPlayHeaders(url), new LiveSniffer.Callback() {
+            @Override
+            public void onFound(String streamUrl, java.util.Map<String, String> headers) {
+                currentPlayUrl = streamUrl;
+                mVideoView.setUrl(streamUrl, headers);
+                mVideoView.start();
+                restartAsrIfOn();
+            }
+
+            @Override
+            public void onFail() {
+                Toast.makeText(mContext, "解析失败，尝试直接播放", Toast.LENGTH_SHORT).show();
+                currentPlayUrl = url;
+                mVideoView.setUrl(url, setPlayHeaders(url));
+                mVideoView.start();
+                restartAsrIfOn();
+            }
+        });
+    }
+
+    private void stopLiveSniff() {
+        if (liveSniffer != null) {
+            liveSniffer.stop();
+            liveSniffer = null;
         }
     }
 
