@@ -2064,8 +2064,15 @@ public class LivePlayActivity extends BaseActivity {
     private void initLiveChannelList() {
         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
         if (list.isEmpty()) {
-            Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_channel), Toast.LENGTH_SHORT).show();
-            finish();
+            // 纯直播：没有频道时不能 finish——首页已关闭，finish 等于退出应用（看起来像闪退）。
+            // 留在直播页，用户按菜单键进「应用设置」添加直播地址即可；本地媒体组照常追加展示
+            appendLocalMediaGroups();
+            showSuccess();
+            if (liveChannelGroupList.isEmpty()) {
+                Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_live_url), Toast.LENGTH_LONG).show();
+            } else {
+                initLiveState();
+            }
             return;
         }
 
@@ -2087,12 +2094,12 @@ public class LivePlayActivity extends BaseActivity {
             url = new String(Base64.decode(parsedUrl.getQueryParameter("ext"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP), "UTF-8");
             if (url.equals("")) {
                 Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_live_url), Toast.LENGTH_LONG).show();
-                finish();
+                showSuccess();
                 return;
             }
         } catch (Throwable th) {
             Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_channel), Toast.LENGTH_SHORT).show();
-            finish();
+            showSuccess();
             return;
         }
         // Xtream 规格（JSON 地址）：后台拉分类与频道拼 m3u，再走同一套解析
@@ -2115,7 +2122,7 @@ public class LivePlayActivity extends BaseActivity {
                             @Override
                             public void run() {
                                 Toast.makeText(App.getInstance(), getString(R.string.act_live_play_network_error), Toast.LENGTH_LONG).show();
-                                finish();
+                                showSuccess();
                             }
                         });
                     }
@@ -2140,7 +2147,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onError(Response<String> response) {
                 super.onError(response);
                 Toast.makeText(App.getInstance(), getString(R.string.act_live_play_network_error), Toast.LENGTH_LONG).show();
-                finish();
+                showSuccess();
             }
         });
     }
@@ -2226,8 +2233,14 @@ public class LivePlayActivity extends BaseActivity {
         ApiConfig.get().loadLives(livesArray);
         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
         if (list.isEmpty()) {
-            Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_channel), Toast.LENGTH_SHORT).show();
-            finish();
+            // 同 initLiveChannelList：解析不到频道也不退出，留在直播页（理由同上）
+            appendLocalMediaGroups();
+            showSuccess();
+            if (liveChannelGroupList.isEmpty()) {
+                Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_live_url), Toast.LENGTH_LONG).show();
+            } else {
+                initLiveState();
+            }
             return;
         }
         liveChannelGroupList.clear();
