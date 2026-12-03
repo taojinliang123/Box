@@ -31,6 +31,24 @@
             android:textSize="28sp" />
     </FrameLayout>
 
+    <TextView
+        android:id="@+id/tv_ai_caption"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="96dp"
+        android:background="#99000000"
+        android:gravity="center"
+        android:maxLines="2"
+        android:maxWidth="900dp"
+        android:paddingLeft="14dp"
+        android:paddingTop="6dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="6dp"
+        android:textColor="#FFFFFFFF"
+        android:textSize="20sp"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/screensaverView"
         android:layout_width="match_parent"

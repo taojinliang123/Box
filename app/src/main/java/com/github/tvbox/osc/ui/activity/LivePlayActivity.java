@@ -53,6 +53,8 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
 import com.github.tvbox.osc.player.controller.LiveController;
+import com.github.tvbox.osc.asr.AsrModelManager;
+import com.github.tvbox.osc.asr.LiveAsrEngine;
 import com.github.tvbox.osc.record.LiveRecordService;
 import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
@@ -160,6 +162,15 @@ public class LivePlayActivity extends BaseActivity {
     private android.widget.LinearLayout ll_line1;
     private View audioWallpaper;
     private View screensaverView;
+    private TextView tv_ai_caption;
+    private LiveAsrEngine asrEngine;
+    private boolean asrOn = false;
+    private final Runnable mHideCaptionRun = new Runnable() {
+        @Override
+        public void run() {
+            if (tv_ai_caption != null) tv_ai_caption.setVisibility(View.GONE);
+        }
+    };
     private View ssCard;
     private TextView tv_ss_clock;
     private TextView tv_ss_name;
@@ -292,6 +303,7 @@ public class LivePlayActivity extends BaseActivity {
         ll_line1 = findViewById(R.id.ll_line1);
         audioWallpaper = findViewById(R.id.audioWallpaper);
         screensaverView = findViewById(R.id.screensaverView);
+        tv_ai_caption = findViewById(R.id.tv_ai_caption);
         ssCard = findViewById(R.id.ssCard);
         tv_ss_clock = findViewById(R.id.tv_ss_clock);
         tv_ss_name = findViewById(R.id.tv_ss_name);
@@ -644,6 +656,7 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (asrEngine != null) asrEngine.stop();
         if (mVideoView != null) {
             mVideoView.release();
             mVideoView = null;
@@ -1046,6 +1059,7 @@ public class LivePlayActivity extends BaseActivity {
         mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
         showChannelInfo();
         mVideoView.start();
+        restartAsrIfOn();
         return true;
     }
 
@@ -1086,6 +1100,7 @@ public class LivePlayActivity extends BaseActivity {
         mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
         showChannelInfo();
         mVideoView.start();
+        restartAsrIfOn();
         return true;
     }
 
@@ -1927,6 +1942,14 @@ public class LivePlayActivity extends BaseActivity {
                         Hawk.put(HawkConfig.LIVE_AUDIO_WALLPAPER, select);
                         if (!select && audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
                         break;
+                    case 18:
+                        toggleAiSubtitle();
+                        select = asrOn;
+                        break;
+                    case 19:
+                        select = !Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false);
+                        Hawk.put(HawkConfig.LIVE_AI_TRANSLATE, select);
+                        break;
                     case 17: {
                         int ss = (Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0) + 1) % 3;
                         Hawk.put(HawkConfig.LIVE_SCREENSAVER, ss);
@@ -2268,7 +2291,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板", "本地视频", "本地音乐", "音频壁纸", "屏保"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板", "本地视频", "本地音乐", "音频壁纸", "屏保", "AI字幕", "字幕翻译"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅", "频道搜索"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
@@ -2324,6 +2347,8 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(7).getLiveSettingItems().get(16).setItemSelected(Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true));
         String[] initSsNames = {"关", "动态", "静态"};
         liveSettingGroupList.get(7).getLiveSettingItems().get(17).setItemName("屏保（" + initSsNames[Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0)] + "）");
+        liveSettingGroupList.get(7).getLiveSettingItems().get(18).setItemSelected(Hawk.get(HawkConfig.LIVE_AI_SUBTITLE, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(19).setItemSelected(Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false));
     }
 
     private void showEpgSubscribeDialog() {
@@ -2383,6 +2408,7 @@ public class LivePlayActivity extends BaseActivity {
                 "EPG订阅",
                 "媒体信息",
                 "应用设置",
+                asrOn ? "关闭AI字幕" : "AI字幕",
                 "退出直播"));
         new LiveQuickMenuDialog(this, labels, new LiveQuickMenuDialog.OnActionListener() {
             @Override
@@ -2405,6 +2431,10 @@ public class LivePlayActivity extends BaseActivity {
                         startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
                         break;
                     case 5:
+                        toggleAiSubtitle();
+                        syncAiPrefItems();
+                        break;
+                    case 6:
                         finish();
                         break;
                 }
@@ -2495,6 +2525,140 @@ public class LivePlayActivity extends BaseActivity {
             ssCard.setTranslationX(0);
             ssCard.setTranslationY(0);
         }
+    }
+
+    // AI 字幕：开关、模型下载、引擎随切台重启
+    private void toggleAiSubtitle() {
+        if (asrOn) {
+            stopAiSubtitle();
+            Toast.makeText(mContext, "AI 字幕已关闭", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!AsrModelManager.isReady(this)) {
+            downloadAsrModelThenStart();
+            return;
+        }
+        startAiSubtitle();
+    }
+
+    private void downloadAsrModelThenStart() {
+        final android.app.ProgressDialog dialog = new android.app.ProgressDialog(this);
+        dialog.setTitle("下载 AI 字幕模型");
+        dialog.setMessage("SenseVoice 多语言模型（约 228MB），只下一次");
+        dialog.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        dialog.setMax(100);
+        dialog.setCancelable(false);
+        dialog.show();
+        AsrModelManager.downloadAsync(this, new AsrModelManager.DownloadListener() {
+            @Override
+            public void onProgress(int percent) {
+                dialog.setProgress(percent);
+            }
+
+            @Override
+            public void onDone() {
+                dialog.dismiss();
+                Toast.makeText(mContext, "模型下载完成", Toast.LENGTH_SHORT).show();
+                startAiSubtitle();
+                syncAiPrefItems();
+            }
+
+            @Override
+            public void onError(String message) {
+                dialog.dismiss();
+                Toast.makeText(mContext, "模型下载失败：" + message, Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void startAiSubtitle() {
+        if (currentLiveChannelItem == null) return;
+        if (asrEngine == null) {
+            asrEngine = new LiveAsrEngine(this, new LiveAsrEngine.Callback() {
+                @Override
+                public void onCaption(String text, String lang) {
+                    handleAiCaption(text, lang);
+                }
+
+                @Override
+                public void onError(String message) {
+                    Toast.makeText(mContext, message, Toast.LENGTH_LONG).show();
+                    stopAiSubtitle();
+                    syncAiPrefItems();
+                }
+            });
+        }
+        asrOn = true;
+        Hawk.put(HawkConfig.LIVE_AI_SUBTITLE, true);
+        asrEngine.start(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
+        Toast.makeText(mContext, "AI 字幕已开启（识别有几秒延迟）", Toast.LENGTH_SHORT).show();
+    }
+
+    private void stopAiSubtitle() {
+        asrOn = false;
+        Hawk.put(HawkConfig.LIVE_AI_SUBTITLE, false);
+        if (asrEngine != null) asrEngine.stop();
+        if (tv_ai_caption != null) tv_ai_caption.setVisibility(View.GONE);
+    }
+
+    private void restartAsrIfOn() {
+        if (asrOn && asrEngine != null && currentLiveChannelItem != null) {
+            asrEngine.start(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
+        }
+    }
+
+    private void syncAiPrefItems() {
+        try {
+            liveSettingGroupList.get(7).getLiveSettingItems().get(18).setItemSelected(asrOn);
+            liveSettingItemAdapter.notifyDataSetChanged();
+        } catch (Throwable th) {
+        }
+    }
+
+    private void handleAiCaption(final String text, final String lang) {
+        if (!Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false)
+                || lang == null || lang.startsWith("zh") || lang.startsWith("yue") || lang.isEmpty()) {
+            showAiCaption(text);
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String translated = translateToChinese(text, lang);
+                final String show = translated == null || translated.isEmpty() ? text : translated;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        showAiCaption(show);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private String translateToChinese(String text, String lang) {
+        try {
+            String url = "https://api.mymemory.translated.net/get?q="
+                    + URLEncoder.encode(text, "UTF-8")
+                    + "&langpair=" + URLEncoder.encode(lang + "|zh-CN", "UTF-8");
+            com.lzy.okgo.model.Response response = OkGo.<String>get(url).execute();
+            if (response == null || response.body() == null) return null;
+            org.json.JSONObject json = new org.json.JSONObject(response.body().string());
+            org.json.JSONObject data = json.optJSONObject("responseData");
+            if (data == null) return null;
+            String translated = data.optString("translatedText", "");
+            return translated.isEmpty() ? null : translated;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void showAiCaption(String text) {
+        if (tv_ai_caption == null) return;
+        tv_ai_caption.setText(text);
+        tv_ai_caption.setVisibility(View.VISIBLE);
+        mHandler.removeCallbacks(mHideCaptionRun);
+        mHandler.postDelayed(mHideCaptionRun, 6000);
     }
 
     private void startLiveRecord() {
