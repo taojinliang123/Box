@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat;
 
 import com.github.tvbox.osc.player.controller.LiveController;
 import com.github.tvbox.osc.record.LiveRecordService;
+import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelItemAdapter;
@@ -1891,6 +1892,15 @@ public class LivePlayActivity extends BaseActivity {
                         }, epgHistory, epgIdx);
                         epgDialog.show();
                         break;
+                    case 2:
+                        // 频道搜索：跨分组按名找台，点结果直接播放
+                        new LiveSearchDialog(LivePlayActivity.this, liveChannelGroupList, new LiveSearchDialog.OnSelectListener() {
+                            @Override
+                            public void onSelect(int groupIndex, int channelIndex) {
+                                playChannel(groupIndex, channelIndex, false);
+                            }
+                        }).show();
+                        break;
                 }
                 break;
             case 9://录制
@@ -2097,7 +2107,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
         ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启"));
-        ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅"));
+        ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅", "频道搜索"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
         itemsArrayList.add(sourceItems);

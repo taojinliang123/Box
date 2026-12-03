@@ -63,6 +63,8 @@ public class App extends MultiDexApplication {
         super.onCreate();
         SubtitleHelper.initSubtitleColor(this);
         initParams();
+        // 崩溃捕获 -> 崩溃页
+        com.github.tvbox.osc.util.CrashHandler.install(this);
         // takagen99 : Initialize Locale
         initLocale();
         // OKGo
