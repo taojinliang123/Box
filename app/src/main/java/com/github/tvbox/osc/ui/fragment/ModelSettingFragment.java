@@ -448,6 +448,7 @@ public class ModelSettingFragment extends BaseLazyFragment {
                 players.add(1);
                 players.add(2);
                 players.add(3);
+                players.add(4);
                 if (MXPlayer.getPackageInfo()!=null){
                     players.add(10);
                 }

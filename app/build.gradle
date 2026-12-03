@@ -26,6 +26,15 @@ android {
 
     packagingOptions {
         exclude 'META-INF/DEPENDENCIES'
+        // MPV 载荷与 Chaquopy 各自带一份 libc++_shared.so，合并时取其一
+        pickFirst 'lib/*/libc++_shared.so'
+    }
+
+    sourceSets {
+        main {
+            // MPV 原生库由 fetchMpvPayload 任务在构建时下载解出，不入库
+            jniLibs.srcDirs += 'build/generated/mpvPayload/libs'
+        }
     }
 
     buildTypes {
@@ -187,4 +196,12 @@ dependencies {
             exclude group: 'xpp3', module: 'xpp3'
         }
     }
+}
+
+// MPV 原生载荷：构建时从 mpv-android 官方发布下载并校验（见 buildSrc 的 FetchMpvPayloadTask）
+tasks.register('fetchMpvPayload', com.github.tvbox.osc.build.FetchMpvPayloadTask) {
+    outputDir.set(layout.buildDirectory.dir('generated/mpvPayload/libs'))
+}
+tasks.named('preBuild') {
+    dependsOn('fetchMpvPayload')
 }

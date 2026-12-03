@@ -55,6 +55,7 @@ import com.github.tvbox.osc.cache.CacheManager;
 import com.github.tvbox.osc.event.RefreshEvent;
 import com.github.tvbox.osc.player.EXOmPlayer;
 import com.github.tvbox.osc.player.IjkmPlayer;
+import com.github.tvbox.osc.player.MpvPlayer;
 import com.github.tvbox.osc.player.MyVideoView;
 import xyz.doikki.videoplayer.player.AndroidMediaPlayer;
 import com.github.tvbox.osc.player.TrackInfo;
@@ -458,6 +459,9 @@ public class PlayFragment extends BaseLazyFragment {
         if (mediaPlayer instanceof IjkmPlayer) {
             trackInfo = ((IjkmPlayer) mediaPlayer).getTrackInfo();
         }
+        if (mediaPlayer instanceof MpvPlayer) {
+            trackInfo = ((MpvPlayer) mediaPlayer).getTrackInfo();
+        }
 
         if (trackInfo == null) {
             Toast.makeText(mContext, getString(R.string.vod_sub_na), Toast.LENGTH_SHORT).show();
@@ -481,6 +485,22 @@ public class PlayFragment extends BaseLazyFragment {
                     }
                     mediaPlayer.pause();
                     long progress = mediaPlayer.getCurrentPosition();//保存当前进度，ijk 切换轨道 会有快进几秒
+                    if (mediaPlayer instanceof MpvPlayer) {
+                        // MPV 的内置字幕由 mpv 原生渲染，不走应用的字幕叠加层
+                        mController.mSubtitleView.destroy();
+                        mController.mSubtitleView.clearSubtitleCache();
+                        mController.mSubtitleView.isInternal = false;
+                        mController.mSubtitleView.setVisibility(View.GONE);
+                        ((MpvPlayer) mediaPlayer).setTrack(value.trackId);
+                        new Handler().postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                mediaPlayer.seekTo(progress);
+                                mediaPlayer.start();
+                                mController.startProgress();
+                            }
+                        }, 800);
+                    }
                     if (mediaPlayer instanceof IjkmPlayer) {
                         mController.mSubtitleView.destroy();
                         mController.mSubtitleView.clearSubtitleCache();
@@ -546,6 +566,9 @@ public class PlayFragment extends BaseLazyFragment {
         if (mediaPlayer instanceof AndroidMediaPlayer) {
             trackInfo = ((AndroidMediaPlayer) mediaPlayer).getTrackInfo();
         }
+        if (mediaPlayer instanceof MpvPlayer) {
+            trackInfo = ((MpvPlayer) mediaPlayer).getTrackInfo();
+        }
 
         if (trackInfo == null) {
             Toast.makeText(mContext, getString(R.string.vod_no_audio), Toast.LENGTH_SHORT).show();
@@ -576,6 +599,9 @@ public class PlayFragment extends BaseLazyFragment {
                     }
                     if (mediaPlayer instanceof AndroidMediaPlayer) {
                         ((AndroidMediaPlayer) mediaPlayer).setTrack(value.trackId);
+                    }
+                    if (mediaPlayer instanceof MpvPlayer) {
+                        ((MpvPlayer) mediaPlayer).setTrack(value.trackId);
                     }
                     new Handler().postDelayed(new Runnable() {
                         @Override

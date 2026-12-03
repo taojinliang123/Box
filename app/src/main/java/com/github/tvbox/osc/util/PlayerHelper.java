@@ -7,6 +7,7 @@ import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.bean.IJKCode;
 import com.github.tvbox.osc.player.EXOmPlayer;
 import com.github.tvbox.osc.player.IjkmPlayer;
+import com.github.tvbox.osc.player.MpvPlayer;
 import com.github.tvbox.osc.player.render.SurfaceRenderViewFactory;
 import com.orhanobut.hawk.Hawk;
 
@@ -60,12 +61,22 @@ public class PlayerHelper {
             };
         } else if (playerType == 3) {
             playerFactory = AliyunMediaPlayerFactory.create();
+        } else if (playerType == 4) {
+            playerFactory = new PlayerFactory<MpvPlayer>() {
+                @Override
+                public MpvPlayer createPlayer(Context context) {
+                    return new MpvPlayer(context);
+                }
+            };
         } else {
             playerFactory = AndroidMediaPlayerFactory.create();
         }
         RenderViewFactory renderViewFactory = null;
         if (playerType==2){
             renderViewFactory = PlayerViewRenderViewFactory.create(renderType);
+        }else if (playerType == 4) {
+            // MPV 走 SurfaceView 输出，不受渲染模式设置影响
+            renderViewFactory = SurfaceRenderViewFactory.create();
         }else{
             switch (renderType) {
                 case 0:
@@ -103,11 +114,24 @@ public class PlayerHelper {
             };
         } else if (playType == 3) {
             playerFactory = AliyunMediaPlayerFactory.create();
+        } else if (playType == 4) {
+            playerFactory = new PlayerFactory<MpvPlayer>() {
+                @Override
+                public MpvPlayer createPlayer(Context context) {
+                    return new MpvPlayer(context);
+                }
+            };
         } else {
             playerFactory = AndroidMediaPlayerFactory.create();
         }
         int renderType = Hawk.get(HawkConfig.PLAY_RENDER, 0);
         RenderViewFactory renderViewFactory = null;
+        if (playType == 4) {
+            renderViewFactory = SurfaceRenderViewFactory.create();
+            videoView.setPlayerFactory(playerFactory);
+            videoView.setRenderViewFactory(renderViewFactory);
+            return;
+        }
         switch (renderType) {
             case 0:
             default:
@@ -132,6 +156,8 @@ public class PlayerHelper {
             return "Exo";
         } else if (playType == 3) {
             return "阿里";
+        } else if (playType == 4) {
+            return "MPV";
         } else if (playType == 10) {
             return "MX";
         } else if (playType == 11) {
