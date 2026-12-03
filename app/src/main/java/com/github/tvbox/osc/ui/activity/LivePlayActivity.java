@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat;
 
 import com.github.tvbox.osc.player.controller.LiveController;
 import com.github.tvbox.osc.record.LiveRecordService;
+import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
@@ -158,6 +159,10 @@ public class LivePlayActivity extends BaseActivity {
     private ImageView tv_logo;
     private android.widget.LinearLayout ll_line1;
     private View audioWallpaper;
+    private View screensaverView;
+    private View ssCard;
+    private TextView tv_ss_clock;
+    private TextView tv_ss_name;
     private TextView tv_wallpaper_name;
     private android.widget.LinearLayout ll_line3;
     private TextView tv_sys_time;
@@ -286,6 +291,10 @@ public class LivePlayActivity extends BaseActivity {
         tv_logo = findViewById(R.id.tv_logo);
         ll_line1 = findViewById(R.id.ll_line1);
         audioWallpaper = findViewById(R.id.audioWallpaper);
+        screensaverView = findViewById(R.id.screensaverView);
+        ssCard = findViewById(R.id.ssCard);
+        tv_ss_clock = findViewById(R.id.tv_ss_clock);
+        tv_ss_name = findViewById(R.id.tv_ss_name);
         tv_wallpaper_name = findViewById(R.id.tv_wallpaper_name);
         ll_line3 = findViewById(R.id.ll_line3);
         tv_curr_time = findViewById(R.id.tv_current_program_time);
@@ -472,8 +481,18 @@ public class LivePlayActivity extends BaseActivity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             int keyCode = event.getKeyCode();
+            if (screensaverView != null && screensaverView.getVisibility() == View.VISIBLE) {
+                hideScreensaver();
+                resetScreensaverTimer();
+                return true;
+            }
+            resetScreensaverTimer();
             if (keyCode == KeyEvent.KEYCODE_MENU) {
-                showSettingGroup();
+                // 短按开设置面板（抬起时触发），长按 600ms 开快捷菜单
+                if (event.getRepeatCount() == 0) {
+                    menuLongPressed = false;
+                    mHandler.postDelayed(mShowQuickMenuRun, 600);
+                }
             } else if (!isListOrSettingLayoutVisible()) {
                 switch (keyCode) {
                     case KeyEvent.KEYCODE_DPAD_UP:
@@ -521,6 +540,11 @@ public class LivePlayActivity extends BaseActivity {
                 }
             }
         } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
+                mHandler.removeCallbacks(mShowQuickMenuRun);
+                if (!menuLongPressed) showSettingGroup();
+                return true;
+            }
         }
         return super.dispatchKeyEvent(event);
     }
@@ -531,6 +555,7 @@ public class LivePlayActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        resetScreensaverTimer();
         cancelBackgroundNotification();
         if (mVideoView != null) {
             mVideoView.resume();
@@ -545,6 +570,7 @@ public class LivePlayActivity extends BaseActivity {
 
     @Override
     protected void onPause() {
+        hideScreensaver();
         super.onPause();
         if (mVideoView != null) {
             boolean backgroundPlay = Hawk.get(HawkConfig.BACKGROUND_PLAY_TYPE, 0) == 1;
@@ -1901,6 +1927,16 @@ public class LivePlayActivity extends BaseActivity {
                         Hawk.put(HawkConfig.LIVE_AUDIO_WALLPAPER, select);
                         if (!select && audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
                         break;
+                    case 17: {
+                        int ss = (Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0) + 1) % 3;
+                        Hawk.put(HawkConfig.LIVE_SCREENSAVER, ss);
+                        String[] ssNames = {"关", "动态", "静态"};
+                        liveSettingGroupList.get(7).getLiveSettingItems().get(17).setItemName("屏保（" + ssNames[ss] + "）");
+                        liveSettingItemAdapter.notifyDataSetChanged();
+                        if (ss == 0) hideScreensaver();
+                        resetScreensaverTimer();
+                        break;
+                    }
                     case 13: {
                         int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
                         Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
@@ -1949,42 +1985,10 @@ public class LivePlayActivity extends BaseActivity {
                         dialog.show();
                         break;
                     case 1:
-                        // EPG 订阅：切换当前使用的 EPG 地址（历史来自接口配置里出现过的 epg）
-                        ArrayList<String> epgHistory = Hawk.get(HawkConfig.EPG_HISTORY, new ArrayList<String>());
-                        if (epgHistory.isEmpty())
-                            return;
-                        String currentEpg = Hawk.get(HawkConfig.EPG_URL, "");
-                        int epgIdx = 0;
-                        if (epgHistory.contains(currentEpg))
-                            epgIdx = epgHistory.indexOf(currentEpg);
-                        ApiHistoryDialog epgDialog = new ApiHistoryDialog(LivePlayActivity.this);
-                        epgDialog.setTip("EPG订阅");
-                        epgDialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
-                            @Override
-                            public void click(String epgURL) {
-                                Hawk.put(HawkConfig.EPG_URL, epgURL);
-                                epgStringAddress = epgURL;
-                                hsEpg.clear();
-                                getEpg(new Date());
-                                Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
-                                epgDialog.dismiss();
-                            }
-
-                            @Override
-                            public void del(String value, ArrayList<String> data) {
-                                Hawk.put(HawkConfig.EPG_HISTORY, data);
-                            }
-                        }, epgHistory, epgIdx);
-                        epgDialog.show();
+                        showEpgSubscribeDialog();
                         break;
                     case 2:
-                        // 频道搜索：跨分组按名找台，点结果直接播放
-                        new LiveSearchDialog(LivePlayActivity.this, liveChannelGroupList, new LiveSearchDialog.OnSelectListener() {
-                            @Override
-                            public void onSelect(int groupIndex, int channelIndex) {
-                                playChannel(groupIndex, channelIndex, false);
-                            }
-                        }).show();
+                        showChannelSearchDialog();
                         break;
                 }
                 break;
@@ -2264,7 +2268,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板", "本地视频", "本地音乐", "音频壁纸"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板", "本地视频", "本地音乐", "音频壁纸", "屏保"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅", "频道搜索"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
@@ -2318,6 +2322,179 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(7).getLiveSettingItems().get(14).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true));
         liveSettingGroupList.get(7).getLiveSettingItems().get(15).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true));
         liveSettingGroupList.get(7).getLiveSettingItems().get(16).setItemSelected(Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true));
+        String[] initSsNames = {"关", "动态", "静态"};
+        liveSettingGroupList.get(7).getLiveSettingItems().get(17).setItemName("屏保（" + initSsNames[Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0)] + "）");
+    }
+
+    private void showEpgSubscribeDialog() {
+        ArrayList<String> epgHistory = Hawk.get(HawkConfig.EPG_HISTORY, new ArrayList<String>());
+        if (epgHistory.isEmpty()) {
+            Toast.makeText(mContext, "暂无 EPG 历史", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String currentEpg = Hawk.get(HawkConfig.EPG_URL, "");
+        int epgIdx = 0;
+        if (epgHistory.contains(currentEpg))
+            epgIdx = epgHistory.indexOf(currentEpg);
+        final ApiHistoryDialog epgDialog = new ApiHistoryDialog(LivePlayActivity.this);
+        epgDialog.setTip("EPG订阅");
+        epgDialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
+            @Override
+            public void click(String epgURL) {
+                Hawk.put(HawkConfig.EPG_URL, epgURL);
+                epgStringAddress = epgURL;
+                hsEpg.clear();
+                getEpg(new Date());
+                Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
+                epgDialog.dismiss();
+            }
+
+            @Override
+            public void del(String value, ArrayList<String> data) {
+                Hawk.put(HawkConfig.EPG_HISTORY, data);
+            }
+        }, epgHistory, epgIdx);
+        epgDialog.show();
+    }
+
+    private void showChannelSearchDialog() {
+        new LiveSearchDialog(LivePlayActivity.this, liveChannelGroupList, new LiveSearchDialog.OnSelectListener() {
+            @Override
+            public void onSelect(int groupIndex, int channelIndex) {
+                playChannel(groupIndex, channelIndex, false);
+            }
+        }).show();
+    }
+
+    // 快捷菜单（长按菜单键）
+    private boolean menuLongPressed = false;
+    private final Runnable mShowQuickMenuRun = new Runnable() {
+        @Override
+        public void run() {
+            menuLongPressed = true;
+            showQuickMenu();
+        }
+    };
+
+    private void showQuickMenu() {
+        ArrayList<String> labels = new ArrayList<>(Arrays.asList(
+                "频道搜索",
+                LiveRecordService.isRecording() ? "停止录制" : "开始录制",
+                "EPG订阅",
+                "媒体信息",
+                "应用设置",
+                "退出直播"));
+        new LiveQuickMenuDialog(this, labels, new LiveQuickMenuDialog.OnActionListener() {
+            @Override
+            public void onAction(int index) {
+                switch (index) {
+                    case 0:
+                        showChannelSearchDialog();
+                        break;
+                    case 1:
+                        if (LiveRecordService.isRecording()) stopLiveRecord();
+                        else startLiveRecord();
+                        break;
+                    case 2:
+                        showEpgSubscribeDialog();
+                        break;
+                    case 3:
+                        showMediaInfo();
+                        break;
+                    case 4:
+                        startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+                        break;
+                    case 5:
+                        finish();
+                        break;
+                }
+            }
+        }).show();
+    }
+
+    private void showMediaInfo() {
+        if (currentLiveChannelItem == null) return;
+        StringBuilder sb = new StringBuilder();
+        sb.append("频道：").append(currentLiveChannelItem.getChannelName()).append("\n");
+        if (currentChannelGroupIndex >= 0 && currentChannelGroupIndex < liveChannelGroupList.size())
+            sb.append("分组：").append(liveChannelGroupList.get(currentChannelGroupIndex).getGroupName()).append("\n");
+        sb.append("地址：").append(currentLiveChannelItem.getUrl()).append("\n");
+        try {
+            int[] size = mVideoView.getVideoSize();
+            if (size != null && size.length >= 2 && size[0] > 0)
+                sb.append("分辨率：").append(size[0]).append(" x ").append(size[1]).append("\n");
+        } catch (Throwable th) {
+        }
+        sb.append("线路：").append(currentLiveChannelItem.getSourceIndex() + 1).append("/").append(currentLiveChannelItem.getSourceNum());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("媒体信息")
+                .setMessage(sb.toString())
+                .setPositiveButton("确定", null)
+                .show();
+    }
+
+    // 屏保：3 分钟无操作且正在播放、无面板打开时显示（动态=卡片游走，静态=居中）
+    private final Runnable mScreensaverRun = new Runnable() {
+        @Override
+        public void run() {
+            showScreensaver();
+        }
+    };
+    private final Runnable mSsClockRun = new Runnable() {
+        @Override
+        public void run() {
+            if (screensaverView != null && screensaverView.getVisibility() == View.VISIBLE) {
+                updateScreensaverClock();
+                mHandler.postDelayed(this, 20000);
+            }
+        }
+    };
+    private final Runnable mSsMoveRun = new Runnable() {
+        @Override
+        public void run() {
+            if (screensaverView != null && screensaverView.getVisibility() == View.VISIBLE && ssCard != null) {
+                float dx = (float) ((Math.random() - 0.5) * 300);
+                float dy = (float) ((Math.random() - 0.5) * 200);
+                ssCard.animate().translationX(dx).translationY(dy).setDuration(800).start();
+                mHandler.postDelayed(this, 5000);
+            }
+        }
+    };
+
+    private void resetScreensaverTimer() {
+        mHandler.removeCallbacks(mScreensaverRun);
+        if (Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0) != 0)
+            mHandler.postDelayed(mScreensaverRun, 3 * 60 * 1000L);
+    }
+
+    private void updateScreensaverClock() {
+        if (tv_ss_clock != null)
+            tv_ss_clock.setText(new SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new Date()));
+    }
+
+    private void showScreensaver() {
+        if (screensaverView == null || mVideoView == null || !mVideoView.isPlaying()) return;
+        if (isListOrSettingLayoutVisible()) {
+            resetScreensaverTimer();
+            return;
+        }
+        updateScreensaverClock();
+        if (tv_ss_name != null && currentLiveChannelItem != null)
+            tv_ss_name.setText(currentLiveChannelItem.getChannelName());
+        screensaverView.setVisibility(View.VISIBLE);
+        mHandler.postDelayed(mSsClockRun, 20000);
+        if (Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0) == 1)
+            mHandler.postDelayed(mSsMoveRun, 5000);
+    }
+
+    private void hideScreensaver() {
+        if (screensaverView != null) screensaverView.setVisibility(View.GONE);
+        mHandler.removeCallbacks(mSsClockRun);
+        mHandler.removeCallbacks(mSsMoveRun);
+        if (ssCard != null) {
+            ssCard.setTranslationX(0);
+            ssCard.setTranslationY(0);
+        }
     }
 
     private void startLiveRecord() {

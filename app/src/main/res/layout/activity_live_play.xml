@@ -31,6 +31,38 @@
             android:textSize="28sp" />
     </FrameLayout>
 
+    <FrameLayout
+        android:id="@+id/screensaverView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/ssCard"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_ss_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="#FFFFFFFF"
+                android:textSize="64sp" />
+
+            <TextView
+                android:id="@+id/tv_ss_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="#99FFFFFF"
+                android:textSize="20sp" />
+        </LinearLayout>
+    </FrameLayout>
+
     <TextView
         android:id="@+id/tv_selected_channel"
         android:layout_width="wrap_content"

@@ -50,6 +50,7 @@ public class HawkConfig {
     public static final String LIVE_LOCAL_VIDEO = "live_local_video"; // 本地视频（videoFile 文件夹）
     public static final String LIVE_LOCAL_MUSIC = "live_local_music"; // 本地音乐（musicFile 文件夹）
     public static final String LIVE_AUDIO_WALLPAPER = "live_audio_wallpaper"; // 音频壁纸（纯音频频道显示壁纸代替黑屏）
+    public static final String LIVE_SCREENSAVER = "live_screensaver"; // 屏保 0关 1动态 2静态（3 分钟无操作）
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //
