@@ -55,6 +55,7 @@ import com.github.tvbox.osc.ui.adapter.LiveSettingItemAdapter;
 import com.github.tvbox.osc.ui.dialog.ApiHistoryDialog;
 import com.github.tvbox.osc.ui.dialog.LivePasswordDialog;
 import com.github.tvbox.osc.util.EpgUtil;
+import com.github.tvbox.osc.util.EpgXmltv;
 import com.github.tvbox.osc.util.FastClickCheckUtil;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HawkUtils;
@@ -851,6 +852,30 @@ public class LivePlayActivity extends BaseActivity {
             epgTagName = epgInfo[1];
         }
         epgListAdapter.CanBack(currentLiveChannelItem.getinclude_back());
+
+        // XMLTV 格式（.xml/.xml.gz）：整表下载解析后本地查询，不走 DIYP 服务请求
+        if (EpgXmltv.isXmltv(epgStringAddress)) {
+            final Date epgDate = date;
+            final String epgChannelName = channelName;
+            final String epgId = epgTagName;
+            EpgXmltv.loadAsync(epgStringAddress, new Runnable() {
+                @Override
+                public void run() {
+                    final ArrayList list = EpgXmltv.query(epgChannelName, epgId, epgDate);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            showEpg(epgDate, list);
+                            String savedEpgKey = epgChannelName + "_" + epgDateAdapter.getItem(epgDateAdapter.getSelectedIndex()).getDatePresented();
+                            if (!hsEpg.contains(savedEpgKey))
+                                hsEpg.put(savedEpgKey, list);
+                            showBottomEpg();
+                        }
+                    });
+                }
+            });
+            return;
+        }
 
         String epgUrl;
         if (epgStringAddress.contains("{name}") && epgStringAddress.contains("{date}")) {
@@ -1775,6 +1800,35 @@ public class LivePlayActivity extends BaseActivity {
                         }, liveHistory, idx);
                         dialog.show();
                         break;
+                    case 1:
+                        // EPG 订阅：切换当前使用的 EPG 地址（历史来自接口配置里出现过的 epg）
+                        ArrayList<String> epgHistory = Hawk.get(HawkConfig.EPG_HISTORY, new ArrayList<String>());
+                        if (epgHistory.isEmpty())
+                            return;
+                        String currentEpg = Hawk.get(HawkConfig.EPG_URL, "");
+                        int epgIdx = 0;
+                        if (epgHistory.contains(currentEpg))
+                            epgIdx = epgHistory.indexOf(currentEpg);
+                        ApiHistoryDialog epgDialog = new ApiHistoryDialog(LivePlayActivity.this);
+                        epgDialog.setTip("EPG订阅");
+                        epgDialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
+                            @Override
+                            public void click(String epgURL) {
+                                Hawk.put(HawkConfig.EPG_URL, epgURL);
+                                epgStringAddress = epgURL;
+                                hsEpg.clear();
+                                getEpg(new Date());
+                                Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
+                                epgDialog.dismiss();
+                            }
+
+                            @Override
+                            public void del(String value, ArrayList<String> data) {
+                                Hawk.put(HawkConfig.EPG_HISTORY, data);
+                            }
+                        }, epgHistory, epgIdx);
+                        epgDialog.show();
+                        break;
                 }
                 break;
             case 9:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
@@ -1927,7 +1981,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
         ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆"));
-        ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史"));
+        ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
         itemsArrayList.add(sourceItems);
