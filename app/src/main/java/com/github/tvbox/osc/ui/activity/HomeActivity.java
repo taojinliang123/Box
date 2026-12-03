@@ -941,8 +941,11 @@ public class HomeActivity extends BaseActivity {
     protected void onDestroy() {
         super.onDestroy();
         EventBus.getDefault().unregister(this);
-        AppManager.getInstance().appExit(0);
-        ControlManager.get().stopServer();
+        // 纯直播：HomeActivity 只是加载配置的跳板，进直播后会立即 finish 自己，
+        // 原 onDestroy 里的 appExit(0)（关闭全部 Activity 并杀进程）会连带把刚打开的
+        // 直播页一起杀掉——这正是「进直播页半秒后闪退」的真凶（boot_log 堆栈实证）。
+        // 真正的退出走直播页自己的双击返回与 doExit 链，这里不再 appExit；
+        // ControlManager 服务也保留给直播页的推送播放使用，不在此停止。
     }
 
     // Site Switch on Home Button

@@ -65,7 +65,6 @@ public class App extends MultiDexApplication {
         initParams();
         // 崩溃捕获 -> 崩溃页
         com.github.tvbox.osc.util.CrashHandler.install(this);
-        com.github.tvbox.osc.util.BootLog.log(this, "App.onCreate");
         com.github.tvbox.osc.util.ShellConfig.init(this);
         // takagen99 : Initialize Locale
         initLocale();
