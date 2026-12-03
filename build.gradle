@@ -2,14 +2,16 @@
 buildscript {
     ext.kotlin_version = "1.9.25"
     repositories {
+        // 官方源优先：阿里云镜像曾在 CI 返回 502 且 Gradle 遇服务器错误不回退、直接失败构建；
+        // 镜像保留在后面作兜底（个别依赖官方源缺失时仍可命中）
+        google()
+        mavenCentral()
+        gradlePluginPortal()
         maven { url "https://maven.aliyun.com/repository/public" }
         maven { url "https://maven.aliyun.com/repository/central" }
         maven { url "https://maven.aliyun.com/repository/google" }
         maven { url "https://maven.aliyun.com/repository/releases" }
         maven { url "https://maven.aliyun.com/repository/gradle-plugin" }
-        google()
-        mavenCentral()
-        gradlePluginPortal()
         maven { url "https://jitpack.io" }
         maven { url "https://storage.googleapis.com/r8-releases/raw" }
         maven { url "https://chaquo.com/maven" }
@@ -27,14 +29,16 @@ buildscript {
 
 allprojects {
     repositories {
+        // 官方源优先：阿里云镜像曾在 CI 返回 502 且 Gradle 遇服务器错误不回退、直接失败构建；
+        // 镜像保留在后面作兜底（个别依赖官方源缺失时仍可命中）
+        google()
+        mavenCentral()
+        gradlePluginPortal()
         maven { url "https://maven.aliyun.com/repository/public" }
         maven { url "https://maven.aliyun.com/repository/central" }
         maven { url "https://maven.aliyun.com/repository/google" }
         maven { url "https://maven.aliyun.com/repository/releases" }
         maven { url "https://maven.aliyun.com/repository/gradle-plugin" }
-        google()
-        mavenCentral()
-        gradlePluginPortal()
         maven { url "https://jitpack.io" }
     }
 }
