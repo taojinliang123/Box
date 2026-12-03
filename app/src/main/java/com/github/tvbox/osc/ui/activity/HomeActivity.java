@@ -523,7 +523,7 @@ public class HomeActivity extends BaseActivity {
         mGridView.requestFocus();
 
         if (dataInitOk && jarInitOk) {
-            sourceViewModel.getSort(ApiConfig.get().getHomeSourceBean().getKey());
+            // 纯直播：原先这里加载点播分类（getSort），空配置时会走 jar 代理链导致闪退且与直播无关，已移除
             if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
                 LOG.e("有");
             } else {
@@ -617,6 +617,18 @@ public class HomeActivity extends BaseActivity {
 
             @Override
             public void error(String msg) {
+                if ("源地址为空".equals(msg)) {
+                    // 纯直播：没配点播接口不拦路、不弹框，直接进直播（直播地址在直播页「应用设置」里单独配）
+                    dataInitOk = true;
+                    jarInitOk = true;
+                    mHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            initData();
+                        }
+                    });
+                    return;
+                }
                 if (msg.equalsIgnoreCase("-1")) {
                     mHandler.post(new Runnable() {
                         @Override
