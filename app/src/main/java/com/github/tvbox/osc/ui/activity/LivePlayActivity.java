@@ -2064,6 +2064,20 @@ public class LivePlayActivity extends BaseActivity {
     private void initLiveChannelList() {
         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
         if (list.isEmpty()) {
+            // 独立直播地址冷启动加载：没有点播接口时 ApiConfig 的频道列表永远为空，
+            // 而 Hawk 里的 LIVE_URL 原本只在接口解析时才被消费——纯直播用户在设置里填了地址、
+            // 重启应用后列表仍为空。这里用与历史切换同款的 proxy 包装直接加载它（含 Xtream JSON 规格，
+            // loadProxyLives 解码后会自行分流）
+            String savedLiveUrl = Hawk.get(HawkConfig.LIVE_URL, "");
+            if (!savedLiveUrl.isEmpty()) {
+                try {
+                    String encoded = Base64.encodeToString(savedLiveUrl.getBytes("UTF-8"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP);
+                    loadProxyLives("http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + encoded);
+                    return;
+                } catch (Throwable th) {
+                    th.printStackTrace();
+                }
+            }
             // 纯直播：没有频道时不能 finish——首页已关闭，finish 等于退出应用（看起来像闪退）。
             // 留在直播页，用户按菜单键进「应用设置」添加直播地址即可；本地媒体组照常追加展示
             appendLocalMediaGroups();
