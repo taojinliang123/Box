@@ -452,9 +452,9 @@ public class HomeActivity extends BaseActivity {
             } else {
                 LOG.e("无");
             }
-            if (Hawk.get(HawkConfig.HOME_DEFAULT_SHOW, false)) {
-                jumpActivity(LivePlayActivity.class);
-            }         
+            // 纯直播：配置就绪后直达直播页并关闭首页，点播界面不再出现（返回即退出应用）
+            jumpActivity(LivePlayActivity.class);
+            finish();
             return;
         }
         tvNameAnimation();

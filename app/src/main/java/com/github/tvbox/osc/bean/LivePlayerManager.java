@@ -86,6 +86,9 @@ public class LivePlayerManager {
                 case 2:
                     playerTypeIndex = 3;
                     break;
+                case 4:
+                    playerTypeIndex = 4;
+                    break;
             }
         } catch (JSONException e) {
             e.printStackTrace();
@@ -120,6 +123,10 @@ public class LivePlayerManager {
                     break;
                 case 3:
                     playerConfig.put("pl", 2);
+                    playerConfig.put("ijk", "软解码");
+                    break;
+                case 4:
+                    playerConfig.put("pl", 4);
                     playerConfig.put("ijk", "软解码");
                     break;
             }
