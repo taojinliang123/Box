@@ -105,7 +105,12 @@
         <service
             android:name=".server.PlayService"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />    
+            android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".record.LiveRecordService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver android:name=".receiver.BootReceiver"
             android:exported="true">

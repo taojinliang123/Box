@@ -50,8 +50,10 @@ import com.github.tvbox.osc.player.MpvPlayer;
 import com.github.tvbox.osc.player.TrackInfo;
 import com.github.tvbox.osc.player.TrackInfoBean;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 
 import com.github.tvbox.osc.player.controller.LiveController;
+import com.github.tvbox.osc.record.LiveRecordService;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelItemAdapter;
@@ -1891,14 +1893,24 @@ public class LivePlayActivity extends BaseActivity {
                         break;
                 }
                 break;
-            case 9:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
+            case 9://录制
+                switch (position) {
+                    case 0:
+                        startLiveRecord();
+                        break;
+                    case 1:
+                        stopLiveRecord();
+                        break;
+                }
+                break;
+            case 10:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
                 switch (position) {
                     case 0:
                         startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
                         break;
                 }
                 break;
-            case 10:// 退出直播 takagen99 : Added Exit Option
+            case 11:// 退出直播 takagen99 : Added Exit Option
                 switch (position) {
                     case 0:
                         finish();
@@ -2076,7 +2088,7 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void initLiveSettingGroupList() {
-        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "音轨", "超时换源", "断线重连", "播放倍速", "偏好设置", "直播地址", "应用设置", "退出直播"));
+        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "音轨", "超时换源", "断线重连", "播放倍速", "偏好设置", "直播地址", "录制", "应用设置", "退出直播"));
         ArrayList<ArrayList<String>> itemsArrayList = new ArrayList<>();
         ArrayList<String> sourceItems = new ArrayList<>();
         ArrayList<String> scaleItems = new ArrayList<>(Arrays.asList("默认", "16:9", "4:3", "填充", "原始", "裁剪", "电影"));
@@ -2097,6 +2109,7 @@ public class LivePlayActivity extends BaseActivity {
         itemsArrayList.add(speedItems);
         itemsArrayList.add(personalSettingItems);
         itemsArrayList.add(liveAdd);
+        itemsArrayList.add(new ArrayList<>(Arrays.asList("开始录制", "停止录制")));
         itemsArrayList.add(appSetting);
         itemsArrayList.add(exitConfirm);
 
@@ -2128,6 +2141,31 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(7).getLiveSettingItems().get(7).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
         liveSettingGroupList.get(7).getLiveSettingItems().get(8).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
         liveSettingGroupList.get(7).getLiveSettingItems().get(9).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
+    }
+
+    private void startLiveRecord() {
+        if (LiveRecordService.isRecording()) {
+            Toast.makeText(mContext, "正在录制：" + LiveRecordService.getCurrentName(), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (currentLiveChannelItem == null) return;
+        Intent intent = new Intent(this, LiveRecordService.class);
+        intent.setAction(LiveRecordService.ACTION_START);
+        intent.putExtra(LiveRecordService.EXTRA_URL, currentLiveChannelItem.getUrl());
+        intent.putExtra(LiveRecordService.EXTRA_NAME, currentLiveChannelItem.getChannelName());
+        intent.putExtra(LiveRecordService.EXTRA_HEADERS, setPlayHeaders(currentLiveChannelItem.getUrl()));
+        ContextCompat.startForegroundService(this, intent);
+        Toast.makeText(mContext, "开始录制：" + currentLiveChannelItem.getChannelName(), Toast.LENGTH_SHORT).show();
+    }
+
+    private void stopLiveRecord() {
+        if (!LiveRecordService.isRecording()) {
+            Toast.makeText(mContext, "当前没有录制", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(this, LiveRecordService.class);
+        intent.setAction(LiveRecordService.ACTION_STOP);
+        startService(intent);
     }
 
     private void loadCurrentSourceList() {
