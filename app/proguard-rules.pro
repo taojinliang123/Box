@@ -325,3 +325,4 @@
 # MPV 桥：libplayer.so 按类名/方法名回调 MPVLib，混淆改名会导致 JNI 找不到方法
 -keep class is.xyz.mpv.MPVLib { *; }
 -keep class is.xyz.mpv.MPVLib$** { *; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }

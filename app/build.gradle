@@ -34,6 +34,9 @@ android {
         main {
             // MPV 原生库由 fetchMpvPayload 任务在构建时下载解出，不入库
             jniLibs.srcDirs += 'build/generated/mpvPayload/libs'
+            // sherpa-onnx 原生库与 VAD 模型由 fetchSherpaPayload 任务在构建时备好
+            jniLibs.srcDirs += 'build/generated/sherpaPayload/libs'
+            assets.srcDirs += 'build/generated/sherpaPayload/assets'
         }
     }
 
@@ -110,6 +113,8 @@ android {
 }
 
 dependencies {
+    // sherpa-onnx 的 API 类（构建时由 fetchSherpaPayload 从官方 AAR 解出）
+    implementation fileTree(dir: 'build/generated/sherpaPayload/jar', include: ['*.jar'])
     constraints {
         implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.0") {
             because("kotlin-stdlib-jdk7 is now a part of kotlin-stdlib")
@@ -204,4 +209,14 @@ tasks.register('fetchMpvPayload', com.github.tvbox.osc.build.FetchMpvPayloadTask
 }
 tasks.named('preBuild') {
     dependsOn('fetchMpvPayload')
+}
+
+// sherpa-onnx 载荷（AI 字幕）：构建时下载 AAR 解出 .so 与 classes.jar，VAD 模型进 assets
+tasks.register('fetchSherpaPayload', com.github.tvbox.osc.build.FetchSherpaPayloadTask) {
+    libsDir.set(layout.buildDirectory.dir('generated/sherpaPayload/libs'))
+    jarDir.set(layout.buildDirectory.dir('generated/sherpaPayload/jar'))
+    assetsDir.set(layout.buildDirectory.dir('generated/sherpaPayload/assets'))
+}
+tasks.named('preBuild') {
+    dependsOn('fetchSherpaPayload')
 }
