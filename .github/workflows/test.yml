@@ -5,18 +5,24 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # 【核心修复 1】锁定 22.04 系统，避免 24.04 默认 Python 版本冲突
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # 【核心修复】把 JDK 21 降级为 JDK 17，适配 Gradle 7.5
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      # 【核心修复 2】按照 Muse 要求，拉取 Python 3.8 环境
+      - name: Set up Python 3.8
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4.0.4
@@ -34,7 +40,6 @@ jobs:
       - name: Build With Gradle
         run: |
           chmod +x gradlew
-          # 【修复】大小写改正为 assembleRelease，如果只想打测试包可以改成 assembleDebug
           ./gradlew assembleRelease --daemon --warning-mode all
 
       - name: Prepare App
