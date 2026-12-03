@@ -15,7 +15,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import tv.danmaku.ijk.media.player.IjkMediaPlayer;
-import xyz.doikki.videoplayer.aliplayer.AliyunMediaPlayerFactory;
 import xyz.doikki.videoplayer.player.AndroidMediaPlayerFactory;
 import xyz.doikki.videoplayer.player.PlayerFactory;
 import xyz.doikki.videoplayer.player.VideoView;
@@ -66,8 +65,6 @@ public class PlayerHelper {
                     return new EXOmPlayer(context, exoSoft);
                 }
             };
-        } else if (playerType == 3) {
-            playerFactory = AliyunMediaPlayerFactory.create();
         } else if (playerType == 4) {
             playerFactory = new PlayerFactory<MpvPlayer>() {
                 @Override
@@ -119,8 +116,6 @@ public class PlayerHelper {
                     return new EXOmPlayer(context);
                 }
             };
-        } else if (playType == 3) {
-            playerFactory = AliyunMediaPlayerFactory.create();
         } else if (playType == 4) {
             playerFactory = new PlayerFactory<MpvPlayer>() {
                 @Override
@@ -161,8 +156,6 @@ public class PlayerHelper {
             return "IJK";
         } else if (playType == 2) {
             return "Exo";
-        } else if (playType == 3) {
-            return "阿里";
         } else if (playType == 4) {
             return "MPV";
         } else if (playType == 10) {
