@@ -1883,6 +1883,34 @@ public class LivePlayActivity extends BaseActivity {
             finish();
             return;
         }
+        // Xtream 规格（JSON 地址）：后台拉分类与频道拼 m3u，再走同一套解析
+        final org.json.JSONObject xtreamSpec = com.github.tvbox.osc.util.live.Xtream.parseSpec(url);
+        if (xtreamSpec != null) {
+            showLoading();
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        final String m3u = com.github.tvbox.osc.util.live.Xtream.fetchM3u(xtreamSpec);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                onLivesLoaded(m3u);
+                            }
+                        });
+                    } catch (Exception e) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(App.getInstance(), getString(R.string.act_live_play_network_error), Toast.LENGTH_LONG).show();
+                                finish();
+                            }
+                        });
+                    }
+                }
+            }).start();
+            return;
+        }
         showLoading();
         OkGo.<String>get(url).execute(new AbsCallback<String>() {
 
@@ -1893,28 +1921,7 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void onSuccess(Response<String> response) {
-                JsonArray livesArray;
-                LinkedHashMap<String, LinkedHashMap<String, ArrayList<String>>> linkedHashMap = new LinkedHashMap<>();
-                TxtSubscribe.parse(linkedHashMap, response.body());
-                livesArray = TxtSubscribe.live2JsonArray(linkedHashMap);
-
-                ApiConfig.get().loadLives(livesArray);
-                List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
-                if (list.isEmpty()) {
-                    Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_channel), Toast.LENGTH_SHORT).show();
-                    finish();
-                    return;
-                }
-                liveChannelGroupList.clear();
-                liveChannelGroupList.addAll(list);
-
-                mHandler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        LivePlayActivity.this.showSuccess();
-                        initLiveState();
-                    }
-                });
+                onLivesLoaded(response.body());
             }
 
             @Override
@@ -1922,6 +1929,32 @@ public class LivePlayActivity extends BaseActivity {
                 super.onError(response);
                 Toast.makeText(App.getInstance(), getString(R.string.act_live_play_network_error), Toast.LENGTH_LONG).show();
                 finish();
+            }
+        });
+    }
+
+    // 列表文本（txt/m3u 或 Xtream 拼出的 m3u）统一入口：解析、建组、进入直播
+    private void onLivesLoaded(String content) {
+        JsonArray livesArray;
+        LinkedHashMap<String, LinkedHashMap<String, ArrayList<String>>> linkedHashMap = new LinkedHashMap<>();
+        TxtSubscribe.parse(linkedHashMap, content);
+        livesArray = TxtSubscribe.live2JsonArray(linkedHashMap);
+
+        ApiConfig.get().loadLives(livesArray);
+        List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
+        if (list.isEmpty()) {
+            Toast.makeText(App.getInstance(), getString(R.string.act_live_play_empty_channel), Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+        liveChannelGroupList.clear();
+        liveChannelGroupList.addAll(list);
+
+        mHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                LivePlayActivity.this.showSuccess();
+                initLiveState();
             }
         });
     }
