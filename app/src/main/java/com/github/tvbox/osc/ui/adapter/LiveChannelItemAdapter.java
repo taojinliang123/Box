@@ -28,6 +28,13 @@ public class LiveChannelItemAdapter extends BaseQuickAdapter<LiveChannelItem, Ba
     protected void convert(BaseViewHolder holder, LiveChannelItem item) {
         TextView tvChannelNum = holder.getView(R.id.tvChannelNum);
         TextView tvChannel = holder.getView(R.id.tvChannelName);
+        tvChannelNum.setVisibility(com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_HIDE_NUMBER, false) ? android.view.View.GONE : android.view.View.VISIBLE);
+        int sizeOffset = com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_TEXT_SIZE, 0);
+        if (tvChannel.getTag() == null) tvChannel.setTag(tvChannel.getTextSize());
+        if (tvChannelNum.getTag() == null) tvChannelNum.setTag(tvChannelNum.getTextSize());
+        float delta = sizeOffset * 2 * tvChannel.getResources().getDisplayMetrics().density;
+        tvChannel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (Float) tvChannel.getTag() + delta);
+        tvChannelNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (Float) tvChannelNum.getTag() + delta);
         tvChannelNum.setText(String.format("%s", item.getChannelNum()));
         tvChannel.setText(item.getChannelName());
         int channelIndex = item.getChannelIndex();

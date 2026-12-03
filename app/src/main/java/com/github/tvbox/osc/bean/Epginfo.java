@@ -12,6 +12,7 @@ public class Epginfo {
     public int datestart;
     public int dateend;
     public String title;
+    public String desc = ""; // 节目简介（XMLTV 的 desc，DIYP 格式无此字段）
     public String originStart;
     public String originEnd;
     public String start;

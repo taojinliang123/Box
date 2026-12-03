@@ -43,6 +43,10 @@ public class HawkConfig {
     public static final String LIVE_TRACK_MEMORY_MAP = "live_track_memory_map"; // 频道地址 -> 音轨 trackId
     public static final String LIVE_QUICK_EXIT = "live_quick_exit"; // 快速退出（返回键一次退出，不用连按两次）
     public static final String LIVE_BOOT_START = "live_boot_start"; // 开机自启
+    public static final String LIVE_HIDE_LOGO = "live_hide_logo"; // 隐藏台标（底部信息栏）
+    public static final String LIVE_HIDE_NUMBER = "live_hide_number"; // 隐藏频道编号
+    public static final String LIVE_INFO_STYLE = "live_info_style"; // 信息面板风格 0标准 1简洁 2详细
+    public static final String LIVE_TEXT_SIZE = "live_text_size"; // 频道列表文字大小偏移 -6..6
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //

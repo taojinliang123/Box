@@ -32,6 +32,7 @@ public class EpgXmltv {
         long start;
         long end;
         String title;
+        String desc;
     }
 
     private static final long CACHE_MS = 6 * 3600 * 1000L;
@@ -124,6 +125,8 @@ public class EpgXmltv {
                         if (currentDisplayName == null) currentDisplayName = text.trim();
                     } else if ("title".equals(parser.getName()) && currentProg != null && text != null) {
                         if (currentProg.title == null) currentProg.title = text.trim();
+                    } else if ("desc".equals(parser.getName()) && currentProg != null && text != null) {
+                        if (currentProg.desc == null) currentProg.desc = text.trim();
                     } else if ("channel".equals(parser.getName())) {
                         if (currentChannel != null && currentDisplayName != null)
                             names.put(currentChannel, currentDisplayName);
@@ -206,8 +209,10 @@ public class EpgXmltv {
             String endDay = dayFmt.format(new Date(prog.end));
             // 跨天节目在本日视角下封顶 23:59，避免 Epginfo 里结束时间早于开始
             String endStr = endDay.compareTo(targetDay) > 0 ? "23:59" : hmFmt.format(new Date(prog.end));
-            result.add(new Epginfo(date, prog.title == null ? "" : prog.title, date,
-                    hmFmt.format(new Date(prog.start)), endStr, index++));
+            Epginfo info = new Epginfo(date, prog.title == null ? "" : prog.title, date,
+                    hmFmt.format(new Date(prog.start)), endStr, index++);
+            if (prog.desc != null) info.desc = prog.desc;
+            result.add(info);
         }
         return result;
     }

@@ -155,6 +155,8 @@ public class LivePlayActivity extends BaseActivity {
     // Bottom Channel View
     private LinearLayout tvBottomLayout;
     private ImageView tv_logo;
+    private android.widget.LinearLayout ll_line1;
+    private android.widget.LinearLayout ll_line3;
     private TextView tv_sys_time;
     private TextView tv_size;
     private TextView tv_source;
@@ -279,6 +281,8 @@ public class LivePlayActivity extends BaseActivity {
         tv_channelname = findViewById(R.id.tv_channel_name);  //底部名称
         tv_channelnum = findViewById(R.id.tv_channel_number); //底部数字
         tv_logo = findViewById(R.id.tv_logo);
+        ll_line1 = findViewById(R.id.ll_line1);
+        ll_line3 = findViewById(R.id.ll_line3);
         tv_curr_time = findViewById(R.id.tv_current_program_time);
         tv_curr_name = findViewById(R.id.tv_current_program_name);
         tv_next_time = findViewById(R.id.tv_next_program_time);
@@ -719,7 +723,19 @@ public class LivePlayActivity extends BaseActivity {
         }
     };
 
+    // 显示开关组：台标/频道号/信息面板风格（每次弹信息栏时按当前设置刷新）
+    private void applyLiveDisplaySettings() {
+        if (tv_logo != null)
+            tv_logo.setVisibility(Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false) ? View.GONE : View.VISIBLE);
+        if (tv_channelnum != null)
+            tv_channelnum.setVisibility(Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false) ? View.GONE : View.VISIBLE);
+        int style = Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0);
+        if (ll_line1 != null) ll_line1.setVisibility(style == 1 ? View.GONE : View.VISIBLE);
+        if (ll_line3 != null) ll_line3.setVisibility(style == 1 ? View.GONE : View.VISIBLE);
+    }
+
     private void showChannelInfo() {
+        applyLiveDisplaySettings();
         // takagen99: Check if Touch Screen, show back button
         if (supportsTouch()) {
             mBack.setVisibility(View.VISIBLE);
@@ -854,7 +870,11 @@ public class LivePlayActivity extends BaseActivity {
                         if (date.after(((Epginfo) arrayList.get(size)).startdateTime) & date.before(((Epginfo) arrayList.get(size)).enddateTime)) {
 //                            if (new Date().compareTo(((Epginfo) arrayList.get(size)).startdateTime) >= 0) {
                             tv_curr_time.setText(((Epginfo) arrayList.get(size)).start + " - " + ((Epginfo) arrayList.get(size)).end);
-                            tv_curr_name.setText(((Epginfo) arrayList.get(size)).title);
+                            Epginfo currInfo = (Epginfo) arrayList.get(size);
+                            String currTitle = currInfo.title;
+                            if (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) == 2 && currInfo.desc != null && !currInfo.desc.isEmpty())
+                                currTitle = currTitle + " - " + currInfo.desc;
+                            tv_curr_name.setText(currTitle);
                             if (size != arrayList.size() - 1) {
                                 tv_next_time.setText(((Epginfo) arrayList.get(size + 1)).start + " - " + ((Epginfo) arrayList.get(size + 1)).end);
                                 tv_next_name.setText(((Epginfo) arrayList.get(size + 1)).title);
@@ -1825,6 +1845,35 @@ public class LivePlayActivity extends BaseActivity {
                         select = !Hawk.get(HawkConfig.LIVE_BOOT_START, false);
                         Hawk.put(HawkConfig.LIVE_BOOT_START, select);
                         break;
+                    case 10:
+                        select = !Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false);
+                        Hawk.put(HawkConfig.LIVE_HIDE_LOGO, select);
+                        applyLiveDisplaySettings();
+                        break;
+                    case 11:
+                        select = !Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false);
+                        Hawk.put(HawkConfig.LIVE_HIDE_NUMBER, select);
+                        applyLiveDisplaySettings();
+                        if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
+                        break;
+                    case 12: {
+                        int size = Hawk.get(HawkConfig.LIVE_TEXT_SIZE, 0) + 1;
+                        if (size > 6) size = -6;
+                        Hawk.put(HawkConfig.LIVE_TEXT_SIZE, size);
+                        liveSettingGroupList.get(7).getLiveSettingItems().get(12).setItemName("文字大小（" + (size > 0 ? "+" + size : "" + size) + "）");
+                        liveSettingItemAdapter.notifyDataSetChanged();
+                        if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
+                        break;
+                    }
+                    case 13: {
+                        int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
+                        Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
+                        String[] styleNames = {"标准", "简洁", "详细"};
+                        liveSettingGroupList.get(7).getLiveSettingItems().get(13).setItemName("信息面板（" + styleNames[style] + "）");
+                        liveSettingItemAdapter.notifyDataSetChanged();
+                        applyLiveDisplaySettings();
+                        break;
+                    }
                 }
                 liveSettingItemAdapter.selectItem(position, select, false);
                 break;
@@ -2106,7 +2155,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
         ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
         ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启"));
+        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板"));
         ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅", "频道搜索"));
         ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
         ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
@@ -2151,6 +2200,12 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(7).getLiveSettingItems().get(7).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
         liveSettingGroupList.get(7).getLiveSettingItems().get(8).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
         liveSettingGroupList.get(7).getLiveSettingItems().get(9).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(10).setItemSelected(Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(11).setItemSelected(Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false));
+        int initTextSize = Hawk.get(HawkConfig.LIVE_TEXT_SIZE, 0);
+        liveSettingGroupList.get(7).getLiveSettingItems().get(12).setItemName("文字大小（" + (initTextSize > 0 ? "+" + initTextSize : "" + initTextSize) + "）");
+        String[] initStyleNames = {"标准", "简洁", "详细"};
+        liveSettingGroupList.get(7).getLiveSettingItems().get(13).setItemName("信息面板（" + initStyleNames[Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0)] + "）");
     }
 
     private void startLiveRecord() {
