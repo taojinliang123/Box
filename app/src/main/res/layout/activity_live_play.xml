@@ -758,4 +758,12 @@
             android:src="@drawable/v_back" />
     </LinearLayout>
 
+    <ImageView
+        android:id="@+id/exitImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#FF000000"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
 </FrameLayout>

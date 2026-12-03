@@ -162,6 +162,8 @@ public class LivePlayActivity extends BaseActivity {
     private android.widget.LinearLayout ll_line1;
     private View audioWallpaper;
     private View screensaverView;
+    private android.widget.ImageView exitImageView;
+    private boolean exitImageShown = false;
     private TextView tv_ai_caption;
     private LiveAsrEngine asrEngine;
     private boolean asrOn = false;
@@ -303,6 +305,7 @@ public class LivePlayActivity extends BaseActivity {
         ll_line1 = findViewById(R.id.ll_line1);
         audioWallpaper = findViewById(R.id.audioWallpaper);
         screensaverView = findViewById(R.id.screensaverView);
+        exitImageView = findViewById(R.id.exitImageView);
         tv_ai_caption = findViewById(R.id.tv_ai_caption);
         ssCard = findViewById(R.id.ssCard);
         tv_ss_clock = findViewById(R.id.tv_ss_clock);
@@ -438,6 +441,21 @@ public class LivePlayActivity extends BaseActivity {
     private long mExitTime = 0;
 
     private void exit() {
+        // 壳配置退出图：先全屏展示约 1.2 秒再走原退出流程
+        String exitPng = com.github.tvbox.osc.util.ShellConfig.exitPng();
+        if (!exitImageShown && !exitPng.isEmpty() && exitImageView != null) {
+            exitImageShown = true;
+            com.github.tvbox.osc.util.ShellConfig.loadImage(this, exitPng, exitImageView);
+            exitImageView.setVisibility(View.VISIBLE);
+            mHandler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    exit();
+                }
+            }, 1200);
+            return;
+        }
+        if (exitImageView != null) exitImageView.setVisibility(View.GONE);
         if (Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false)) {
             super.onBackPressed();
             return;

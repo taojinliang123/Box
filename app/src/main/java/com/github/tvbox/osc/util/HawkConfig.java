@@ -53,6 +53,7 @@ public class HawkConfig {
     public static final String LIVE_SCREENSAVER = "live_screensaver"; // 屏保 0关 1动态 2静态（3 分钟无操作）
     public static final String LIVE_AI_SUBTITLE = "live_ai_subtitle"; // AI 字幕开关
     public static final String LIVE_AI_TRANSLATE = "live_ai_translate"; // AI 字幕翻译成中文
+    public static final String SHELL_DEFAULTS_APPLIED = "shell_defaults_applied"; // 壳配置默认值已应用
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //

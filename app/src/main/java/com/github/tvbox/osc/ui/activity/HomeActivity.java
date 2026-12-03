@@ -91,6 +91,12 @@ public class HomeActivity extends BaseActivity {
     // takagen99: Added to allow read string
     private static Resources res;
 
+    // 壳配置启动图
+    private View splashLayout;
+    private ImageView splashImage;
+    private TextView splashText;
+    private long splashStartMs = 0;
+
     private View currentView;
     private LinearLayout topLayout;
     private LinearLayout contentLayout;
@@ -161,6 +167,9 @@ public class HomeActivity extends BaseActivity {
     private void initView() {
         this.topLayout = findViewById(R.id.topLayout);
         this.tvName = findViewById(R.id.tvName);
+        splashLayout = findViewById(R.id.splashLayout);
+        splashImage = findViewById(R.id.splashImage);
+        splashText = findViewById(R.id.splashText);
         this.tvWifi = findViewById(R.id.tvWifi);
         this.tvFind = findViewById(R.id.tvFind);
         this.tvStyle = findViewById(R.id.tvStyle);
@@ -423,7 +432,75 @@ public class HomeActivity extends BaseActivity {
         return activeNetworkInfo != null && activeNetworkInfo.isConnectedOrConnecting();
     }
 
+    // 壳配置：启动图/文案（Configuration.json 的 loginPng/loginText）
+    private void applySplash() {
+        String png = com.github.tvbox.osc.util.ShellConfig.loginPng();
+        if (png.isEmpty() || splashLayout == null) return;
+        splashStartMs = System.currentTimeMillis();
+        splashLayout.setVisibility(View.VISIBLE);
+        com.github.tvbox.osc.util.ShellConfig.loadImage(this, png, splashImage);
+        if (com.github.tvbox.osc.util.ShellConfig.hideLoginText()) {
+            splashText.setVisibility(View.GONE);
+        } else {
+            String text = com.github.tvbox.osc.util.ShellConfig.loginText();
+            splashText.setText(text);
+            splashText.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    // 壳配置：升级检查（updateUrl 指向的 update.json，格式同酷9）
+    private void checkShellUpdate() {
+        final String updateUrl = com.github.tvbox.osc.util.ShellConfig.updateUrl();
+        if (updateUrl.isEmpty()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    com.lzy.okgo.model.Response response = com.lzy.okgo.OkGo.<String>get(updateUrl).execute();
+                    if (response == null || response.body() == null) return;
+                    org.json.JSONObject root = new org.json.JSONObject(response.body().string());
+                    org.json.JSONObject up = root.optJSONObject("Update");
+                    if (up == null) up = root;
+                    if (!up.optBoolean("hasUpdate", false)) return;
+                    int remoteCode = up.optInt("versionCode", 0);
+                    int localCode = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                    if (remoteCode <= localCode) return;
+                    final String apkUrl = up.optString("apkUrl", "");
+                    final String size = up.optString("apkSize", "");
+                    final String log = up.optString("updateLog", "").replace("\\n", "\n");
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing()) return;
+                            new android.app.AlertDialog.Builder(HomeActivity.this)
+                                    .setTitle("发现新版本")
+                                    .setMessage((size.isEmpty() ? "" : size + "\n") + log)
+                                    .setPositiveButton("立即更新", new android.content.DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(android.content.DialogInterface dialog, int which) {
+                                            if (!apkUrl.isEmpty()) {
+                                                try {
+                                                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(apkUrl)));
+                                                } catch (Exception e) {
+                                                    Toast.makeText(HomeActivity.this, "无法打开下载地址", Toast.LENGTH_SHORT).show();
+                                                }
+                                            }
+                                        }
+                                    })
+                                    .setNegativeButton("以后再说", null)
+                                    .show();
+                        }
+                    });
+                } catch (Throwable th) {
+                }
+            }
+        }).start();
+    }
+
     private void initData() {
+        com.github.tvbox.osc.util.ShellConfig.init(this);
+        applySplash();
+        checkShellUpdate();
         // takagen99: If network available, check connected Wifi or Lan
         if (isNetworkAvailable()) {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
@@ -453,8 +530,19 @@ public class HomeActivity extends BaseActivity {
                 LOG.e("无");
             }
             // 纯直播：配置就绪后直达直播页并关闭首页，点播界面不再出现（返回即退出应用）
-            jumpActivity(LivePlayActivity.class);
-            finish();
+            long dwellLeft = com.github.tvbox.osc.util.ShellConfig.dwellMs() - (System.currentTimeMillis() - splashStartMs);
+            if (splashLayout != null && splashLayout.getVisibility() == View.VISIBLE && dwellLeft > 0) {
+                splashLayout.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        jumpActivity(LivePlayActivity.class);
+                        finish();
+                    }
+                }, dwellLeft);
+            } else {
+                jumpActivity(LivePlayActivity.class);
+                finish();
+            }
             return;
         }
         tvNameAnimation();
