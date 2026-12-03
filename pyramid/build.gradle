@@ -11,7 +11,8 @@ android {
         targetSdkVersion 28
 
         python {
-            buildPython("D:/Programs/Python/Python38/python.exe")
+            // 本地 Windows 开发用写死路径；Linux CI 用 runner 的 python3.8（Chaquopy 要求与目标同为 3.8）
+            buildPython(System.getProperty('os.name').toLowerCase().contains('windows') ? "D:/Programs/Python/Python38/python.exe" : "python3.8")
             pip {
                 install "lxml"
                 install "ujson"
