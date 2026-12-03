@@ -32,6 +32,8 @@ public class PlayerHelper {
         int playerType = Hawk.get(HawkConfig.PLAY_TYPE, 0);
         int renderType = Hawk.get(HawkConfig.PLAY_RENDER, 0);
         String ijkCode = Hawk.get(HawkConfig.IJK_CODEC, "软解码");
+        String exoDecode = Hawk.get(HawkConfig.EXO_DECODE, "硬解码");
+        String mpvDecode = Hawk.get(HawkConfig.MPV_DECODE, "硬解码");
         int scale = Hawk.get(HawkConfig.PLAY_SCALE, 0);
         try {
             playerType = playerCfg.getInt("pl");
@@ -42,8 +44,13 @@ public class PlayerHelper {
         } catch (JSONException e) {
             e.printStackTrace();
         }
+        // exo/mpv 解码为可选字段，旧配置没有时保持上面的默认值
+        exoDecode = playerCfg.optString("exo", exoDecode);
+        mpvDecode = playerCfg.optString("mpv", mpvDecode);
         if (forcePlayerType >= 0) playerType = forcePlayerType;
         IJKCode codec = ApiConfig.get().getIJKCodec(ijkCode);
+        final boolean exoSoft = "软解码".equals(exoDecode);
+        final boolean mpvSoft = "软解码".equals(mpvDecode);
         PlayerFactory playerFactory;
         if (playerType == 1) {
             playerFactory = new PlayerFactory<IjkmPlayer>() {
@@ -56,7 +63,7 @@ public class PlayerHelper {
             playerFactory = new PlayerFactory<EXOmPlayer>() {
                 @Override
                 public EXOmPlayer createPlayer(Context context) {
-                    return new EXOmPlayer(context);
+                    return new EXOmPlayer(context, exoSoft);
                 }
             };
         } else if (playerType == 3) {
@@ -65,7 +72,7 @@ public class PlayerHelper {
             playerFactory = new PlayerFactory<MpvPlayer>() {
                 @Override
                 public MpvPlayer createPlayer(Context context) {
-                    return new MpvPlayer(context);
+                    return new MpvPlayer(context, mpvSoft);
                 }
             };
         } else {

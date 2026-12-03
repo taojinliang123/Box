@@ -26,6 +26,9 @@ public class LivePlayerManager {
             if (playerType == -1) playerType = Hawk.get(HawkConfig.PLAY_TYPE, 0);
             defaultPlayerConfig.put("pl", playerType);
             defaultPlayerConfig.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "软解码"));
+            defaultPlayerConfig.put("exo", Hawk.get(HawkConfig.EXO_DECODE, "硬解码"));
+            defaultPlayerConfig.put("mpv", Hawk.get(HawkConfig.MPV_DECODE, "硬解码"));
+            defaultPlayerConfig.put("auto", 0);
             defaultPlayerConfig.put("pr", Hawk.get(HawkConfig.PLAY_RENDER, 0));
             defaultPlayerConfig.put("sc", Hawk.get(HawkConfig.PLAY_SCALE, 0));
         } catch (JSONException e) {
@@ -71,23 +74,21 @@ public class LivePlayerManager {
     public int getLivePlayerType() {
         int playerTypeIndex = 0;
         try {
+            if (currentPlayerConfig.optInt("auto", 0) == 1) return 7;
             int playerType = currentPlayerConfig.getInt("pl");
-            String ijkCodec = currentPlayerConfig.getString("ijk");
+            String ijkCodec = currentPlayerConfig.optString("ijk", "软解码");
             switch (playerType) {
                 case 0:
                     playerTypeIndex = 0;
                     break;
                 case 1:
-                    if (ijkCodec.equals("硬解码"))
-                        playerTypeIndex = 1;
-                    else
-                        playerTypeIndex = 2;
+                    playerTypeIndex = "硬解码".equals(ijkCodec) ? 1 : 2;
                     break;
                 case 2:
-                    playerTypeIndex = 3;
+                    playerTypeIndex = "软解码".equals(currentPlayerConfig.optString("exo", "硬解码")) ? 4 : 3;
                     break;
                 case 4:
-                    playerTypeIndex = 4;
+                    playerTypeIndex = "软解码".equals(currentPlayerConfig.optString("mpv", "硬解码")) ? 6 : 5;
                     break;
             }
         } catch (JSONException e) {
@@ -111,23 +112,42 @@ public class LivePlayerManager {
             switch (playerType) {
                 case 0:
                     playerConfig.put("pl", 0);
-                    playerConfig.put("ijk", "软解码");
+                    playerConfig.put("auto", 0);
                     break;
                 case 1:
                     playerConfig.put("pl", 1);
                     playerConfig.put("ijk", "硬解码");
+                    playerConfig.put("auto", 0);
                     break;
                 case 2:
                     playerConfig.put("pl", 1);
                     playerConfig.put("ijk", "软解码");
+                    playerConfig.put("auto", 0);
                     break;
                 case 3:
                     playerConfig.put("pl", 2);
-                    playerConfig.put("ijk", "软解码");
+                    playerConfig.put("exo", "硬解码");
+                    playerConfig.put("auto", 0);
                     break;
                 case 4:
+                    playerConfig.put("pl", 2);
+                    playerConfig.put("exo", "软解码");
+                    playerConfig.put("auto", 0);
+                    break;
+                case 5:
                     playerConfig.put("pl", 4);
-                    playerConfig.put("ijk", "软解码");
+                    playerConfig.put("mpv", "硬解码");
+                    playerConfig.put("auto", 0);
+                    break;
+                case 6:
+                    playerConfig.put("pl", 4);
+                    playerConfig.put("mpv", "软解码");
+                    playerConfig.put("auto", 0);
+                    break;
+                case 7:
+                    playerConfig.put("pl", 2);
+                    playerConfig.put("exo", "硬解码");
+                    playerConfig.put("auto", 1);
                     break;
             }
         } catch (JSONException e) {
@@ -141,6 +161,24 @@ public class LivePlayerManager {
             Hawk.put(channelName, playerConfig);
 
         currentPlayerConfig = playerConfig;
+    }
+
+    /**
+     * 自动解码：当前为 EXO 硬解且播放出错时，切到 EXO 软解重试一次。
+     * 切过之后 exo 已是软解码，本方法返回 false，不会循环触发。
+     * 只改内存中的当前配置，不落盘——下次进这个频道仍从硬解开始。
+     */
+    public boolean tryAutoDecodeFallback(VideoView videoView) {
+        try {
+            if (currentPlayerConfig == null || currentPlayerConfig.optInt("auto", 0) != 1) return false;
+            if (currentPlayerConfig.optInt("pl", 0) != 2) return false;
+            if (!"硬解码".equals(currentPlayerConfig.optString("exo", "硬解码"))) return false;
+            currentPlayerConfig.put("exo", "软解码");
+            PlayerHelper.updateCfg(videoView, currentPlayerConfig);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public void changeLivePlayerScale(@NonNull VideoView videoView, int playerScale, String channelName){

@@ -24,6 +24,11 @@ public class EXOmPlayer extends ExoMediaPlayer {
         super(context);
     }
 
+    public EXOmPlayer(Context context, boolean softDecode) {
+        super(context);
+        setSoftDecode(softDecode);
+    }
+
 
     @SuppressLint("UnsafeOptInUsageError")
     public TrackInfo getTrackInfo() {

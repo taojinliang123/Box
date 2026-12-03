@@ -17,6 +17,9 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
@@ -29,6 +32,8 @@ import com.github.tvbox.osc.util.HawkUtils;
 import com.github.tvbox.osc.util.PlayerHelper;
 import com.orhanobut.hawk.Hawk;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -49,6 +54,32 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
     private LoadControl mLoadControl;
     private DefaultRenderersFactory mRenderersFactory;
     private DefaultTrackSelector mTrackSelector;
+
+    // 软解模式：只允许软件解码器（谷歌/安卓内置软解与 FFmpeg 扩展解码）
+    protected boolean mSoftDecode;
+
+    public void setSoftDecode(boolean softDecode) {
+        mSoftDecode = softDecode;
+    }
+
+    private static final MediaCodecSelector SOFTWARE_CODEC_SELECTOR = new MediaCodecSelector() {
+        @Override
+        public List<MediaCodecInfo> getDecoderInfos(String mimeType, boolean requiresSecureDecoder, boolean requiresTunnelingDecoder) throws MediaCodecUtil.DecoderQueryException {
+            List<MediaCodecInfo> all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder);
+            List<MediaCodecInfo> soft = new ArrayList<>();
+            for (MediaCodecInfo info : all) {
+                if (isSoftwareCodec(info)) soft.add(info);
+            }
+            return soft.isEmpty() ? all : soft;
+        }
+    };
+
+    private static boolean isSoftwareCodec(MediaCodecInfo info) {
+        String name = info.name.toLowerCase(Locale.ROOT);
+        return name.startsWith("omx.google.") || name.startsWith("c2.android.")
+                || name.startsWith("omx.ffmpeg.") || name.contains("ffmpeg")
+                || name.endsWith(".sw");
+    }
 
     private int errorCode = -100;
     private String path;
@@ -71,6 +102,9 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
         }
         //https://github.com/androidx/media/blob/release/libraries/decoder_ffmpeg/README.md
         mRenderersFactory.setExtensionRendererMode(HawkUtils.getExoRendererModeActualValue());
+        if (mSoftDecode) {
+            mRenderersFactory.setMediaCodecSelector(SOFTWARE_CODEC_SELECTOR);
+        }
 
         if (mTrackSelector == null) {
             mTrackSelector = new DefaultTrackSelector(mAppContext);

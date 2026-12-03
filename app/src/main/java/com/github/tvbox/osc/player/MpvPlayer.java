@@ -36,8 +36,15 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     private int mVideoWidth;
     private int mVideoHeight;
 
+    private final boolean mSoftDecode;
+
     public MpvPlayer(Context context) {
+        this(context, false);
+    }
+
+    public MpvPlayer(Context context, boolean softDecode) {
         mAppContext = context.getApplicationContext();
+        mSoftDecode = softDecode;
     }
 
     @Override
@@ -47,7 +54,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         // 与 mpv-android 官方 App 的默认取向一致：快速档 + 硬解拷贝 + gpu 输出
         MPVLib.INSTANCE.setOptionString("profile", "fast");
         MPVLib.INSTANCE.setOptionString("gpu-context", "android");
-        MPVLib.INSTANCE.setOptionString("hwdec", "mediacodec-copy");
+        MPVLib.INSTANCE.setOptionString("hwdec", mSoftDecode ? "no" : "mediacodec-copy");
         MPVLib.INSTANCE.setOptionString("ao", "audiotrack");
         MPVLib.INSTANCE.setOptionString("sid", "no");
         MPVLib.INSTANCE.setOptionString("sub-auto", "no");

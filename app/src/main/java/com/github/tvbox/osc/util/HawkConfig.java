@@ -33,6 +33,8 @@ public class HawkConfig {
     // Player Settings
     public static final String SHOW_PREVIEW = "show_preview";
     public static final String IJK_CODEC = "ijk_codec";
+    public static final String EXO_DECODE = "exo_decode"; // 硬解码 / 软解码
+    public static final String MPV_DECODE = "mpv_decode"; // 硬解码 / 软解码
     public static final String PLAY_TYPE = "play_type";     //0 系统 1 ijk 2 exo 10 MXPlayer
     public static final String PLAY_RENDER = "play_render"; //0 texture 2
     public static final String PLAY_SCALE = "play_scale";   //
