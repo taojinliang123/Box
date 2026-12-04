@@ -1,7 +1,11 @@
 package com.github.tvbox.osc.ui.adapter;
 
 import android.graphics.Color;
+import android.widget.ImageView;
 import android.widget.TextView;
+
+import com.bumptech.glide.Glide;
+import com.github.tvbox.osc.util.EpgUtil;
 
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.chad.library.adapter.base.BaseViewHolder;
@@ -35,6 +39,19 @@ public class LiveChannelItemAdapter extends BaseQuickAdapter<LiveChannelItem, Ba
         float delta = sizeOffset * 2 * tvChannel.getResources().getDisplayMetrics().density;
         tvChannel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (Float) tvChannel.getTag() + delta);
         tvChannelNum.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, (Float) tvChannelNum.getTag() + delta);
+        // 列表图标（台标）：开关在显示设置，台标地址来自内置 EPG 数据
+        ImageView ivChannelLogo = holder.getView(R.id.ivChannelLogo);
+        String channelLogo = null;
+        if (com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_LIST_LOGO, true)) {
+            String[] epgInfo = EpgUtil.getEpgInfo(item.getChannelName());
+            if (epgInfo != null && epgInfo.length > 0) channelLogo = epgInfo[0];
+        }
+        if (channelLogo != null && !channelLogo.isEmpty()) {
+            ivChannelLogo.setVisibility(android.view.View.VISIBLE);
+            Glide.with(mContext).load(channelLogo).into(ivChannelLogo);
+        } else {
+            ivChannelLogo.setVisibility(android.view.View.GONE);
+        }
         tvChannelNum.setText(String.format("%s", item.getChannelNum()));
         tvChannel.setText(item.getChannelName());
         int channelIndex = item.getChannelIndex();
