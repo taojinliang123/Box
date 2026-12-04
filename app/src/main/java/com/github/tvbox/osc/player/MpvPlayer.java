@@ -68,13 +68,23 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         MPVLib.INSTANCE.setOptionString("dscale", "bilinear");
         MPVLib.INSTANCE.setOptionString("cscale", "bilinear");
         MPVLib.INSTANCE.setOptionString("dither-depth", "no");
+        MPVLib.INSTANCE.setOptionString("interpolation", "no");
+        MPVLib.INSTANCE.setOptionString("deband", "no");
+        MPVLib.INSTANCE.setOptionString("correct-downscaling", "no");
+        MPVLib.INSTANCE.setOptionString("linear-downscaling", "no");
+        MPVLib.INSTANCE.setOptionString("sigmoid-upscaling", "no");
+        // 交换链深度 2（默认 3）：少一块全屏帧缓冲，省 GPU 内存与带宽
+        MPVLib.INSTANCE.setOptionString("swapchain-depth", "2");
+        // 关 youtube-dl 钩子探测：直播地址不需要，省每次起播的无谓探测
+        MPVLib.INSTANCE.setOptionString("ytdl", "no");
         // 硬解默认直通 mediacodec（零拷贝，弱机省一整帧拷贝）；直通在本机加载失败时自动回退拷贝模式（见 END_FILE 处理）
         // 「解码配置」里存了 MPV_HWDEC 时以它为准；解码方式选了软解时以软解为准
         mHwdecMode = mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
         MPVLib.INSTANCE.setOptionString("hwdec", mHwdecMode);
-        // 软解省力：跳过非参考帧的环路滤波 + lavc 快速模式（H.264/HEVC 软解提速明显，画质代价小；硬解时自动忽略）
+        // 软解极限省力（用户拍板：除 HDR 特性外其余尽量压性能）：环路滤波全跳 + lavc 快速模式
+        // （不另设 vd-lavc-skipframe 无条件跳帧——framedrop=decoder+vo 已是自适应丢帧，跟不上才丢）
         if ("no".equals(mHwdecMode)) {
-            MPVLib.INSTANCE.setOptionString("vd-lavc-skiploopfilter", "nonref");
+            MPVLib.INSTANCE.setOptionString("vd-lavc-skiploopfilter", "all");
             MPVLib.INSTANCE.setOptionString("vd-lavc-fast", "yes");
         }
         MPVLib.INSTANCE.setOptionString("vo", Hawk.get(HawkConfig.MPV_VO, "gpu"));
