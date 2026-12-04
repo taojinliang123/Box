@@ -834,11 +834,18 @@ public class ApiConfig {
     }
 
     public IJKCode getIJKCodec(String name) {
-        for (IJKCode code : ijkCodes) {
-            if (code.getName().equals(name))
-                return code;
+        if (ijkCodes != null) {
+            for (IJKCode code : ijkCodes) {
+                if (code.getName().equals(name))
+                    return code;
+            }
+            if (!ijkCodes.isEmpty())
+                return ijkCodes.get(0);
         }
-        return ijkCodes.get(0);
+        // 配置尚未加载时 ijkCodes 为 null（纯直播冷启动先进直播页、配置还没解析完）：
+        // 返回空配置走 IJK 内置默认，不能遍历 null——原实现此处空指针，
+        // 长按打开面板且无频道时会经 updateCfg 走到这里直接崩溃
+        return new IJKCode();
     }
 
     public JsonArray getLivePlayHeaders() {

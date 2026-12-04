@@ -1371,37 +1371,12 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     //显示设置列表
-    // 临时诊断：记录打开设置面板走到了哪一步（外部目录 panel_breadcrumb.txt），定位长按打开面板的空指针
-    private void panelBreadcrumb(String step) {
-        try {
-            java.io.File dir = getExternalFilesDir(null);
-            if (dir == null) return;
-            java.io.FileWriter writer = new java.io.FileWriter(new java.io.File(dir, "panel_breadcrumb.txt"), true);
-            writer.write(step + "\n");
-            writer.close();
-        } catch (Throwable ignored) {
-        }
-    }
-
     private void showSettingGroup() {
-        try {
-            showSettingGroupInner();
-        } catch (Throwable th) {
-            // 面板打开失败不许拖垮播放：记录现场并保持面板关闭
-            panelBreadcrumb("CRASH: " + android.util.Log.getStackTraceString(th));
-            tvRightSettingLayout.setVisibility(View.GONE);
-        }
-    }
-
-    private void showSettingGroupInner() {
-        panelBreadcrumb("1-enter");
         mBack.setVisibility(View.INVISIBLE);
         if (tvLeftChannelListLayout.getVisibility() == View.VISIBLE) {
-            panelBreadcrumb("1b-hideList");
             mHandler.removeCallbacks(mHideChannelListRun);
             mHandler.post(mHideChannelListRun);
         } else if (tvBottomLayout.getVisibility() == View.VISIBLE) {
-            panelBreadcrumb("1c-hideBar");
             mHandler.removeCallbacks(mHideChannelInfoRun);
             mHandler.post(mHideChannelInfoRun);
         } else if (tvRightSettingLayout.getVisibility() == View.INVISIBLE) {
@@ -1411,27 +1386,19 @@ public class LivePlayActivity extends BaseActivity {
             boolean hasChannel = currentLiveChannelItem != null;
             if (hasChannel) {
                 //重新载入默认状态
-                panelBreadcrumb("2-loadSource");
                 loadCurrentSourceList();
-                panelBreadcrumb("3-loadTrack");
                 loadCurrentTrackList();
             } else {
                 // 无频道时 initLiveState 没跑过，播放器管理器的当前配置还是空的，
                 // 先初始化一遍（只建默认配置、不播任何东西），否则切到比例/解码组读配置会空指针
-                panelBreadcrumb("2b-initManager");
                 livePlayerManager.init(mVideoView);
             }
-            panelBreadcrumb("4-groupNewData");
             liveSettingGroupAdapter.setNewData(liveSettingGroupList);
-            panelBreadcrumb("5-selectGroup");
             selectSettingGroup(0, false);
-            panelBreadcrumb("6-scrollGroup");
             mSettingGroupView.scrollToPosition(0);
             if (hasChannel) {
-                panelBreadcrumb("7-scrollItem");
                 mSettingItemView.scrollToPosition(currentLiveChannelItem.getSourceIndex());
             }
-            panelBreadcrumb("8-done");
             mHandler.postDelayed(mFocusAndShowSettingGroup, 200);
         } else {
             mBack.setVisibility(View.INVISIBLE);
@@ -2060,9 +2027,7 @@ public class LivePlayActivity extends BaseActivity {
             return;
 
         liveSettingGroupAdapter.setSelectedGroupIndex(position);
-        panelBreadcrumb("sel-1-setSelected-" + position);
         liveSettingItemAdapter.setNewData(liveSettingGroupList.get(position).getLiveSettingItems());
-        panelBreadcrumb("sel-2-itemNewData-" + position);
 
         switch (position) {
             case 0:
@@ -2073,12 +2038,9 @@ public class LivePlayActivity extends BaseActivity {
                 syncPlaySettingLabels();
                 break;
         }
-        panelBreadcrumb("sel-3-afterCase-" + position);
         int scrollToPosition = liveSettingItemAdapter.getSelectedItemIndex();
-        panelBreadcrumb("sel-4-afterGetSelected-" + position);
         if (scrollToPosition < 0) scrollToPosition = 0;
         mSettingItemView.scrollToPosition(scrollToPosition);
-        panelBreadcrumb("sel-5-done-" + position);
         mHandler.removeCallbacks(mHideSettingLayoutRun);
         mHandler.postDelayed(mHideSettingLayoutRun, 5000);
     }
