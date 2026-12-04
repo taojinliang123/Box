@@ -3061,11 +3061,7 @@ public class LivePlayActivity extends BaseActivity {
         String text = ip.isEmpty()
                 ? "未取得局域网 IP，请确认设备已连接网络"
                 : "在同一局域网的浏览器打开：\nhttp://" + ip + ":9978\n即可推送播放地址到本机";
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("推送频道")
-                .setMessage(text)
-                .setPositiveButton("知道了", null)
-                .show();
+        new com.github.tvbox.osc.ui.dialog.LiveMessageDialog(this, "推送频道", text).show();
     }
 
     private void showEpgSubscribeDialog() {

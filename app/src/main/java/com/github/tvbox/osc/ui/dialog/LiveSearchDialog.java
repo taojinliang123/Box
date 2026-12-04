@@ -65,7 +65,7 @@ public class LiveSearchDialog extends BaseDialog {
         shownHits.addAll(allHits);
 
         ListView listView = findViewById(R.id.searchResult);
-        adapter = new ArrayAdapter<Hit>(context, android.R.layout.simple_list_item_1, shownHits) {
+        adapter = new ArrayAdapter<Hit>(context, R.layout.item_live_option, shownHits) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);

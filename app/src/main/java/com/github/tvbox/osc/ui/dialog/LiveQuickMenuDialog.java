@@ -31,7 +31,7 @@ public class LiveQuickMenuDialog extends BaseDialog {
         setOwnerActivity((Activity) context);
         setContentView(R.layout.dialog_live_quickmenu);
         ListView listView = findViewById(R.id.quickMenuList);
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(context, android.R.layout.simple_list_item_1, labels) {
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(context, R.layout.item_live_option, labels) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
