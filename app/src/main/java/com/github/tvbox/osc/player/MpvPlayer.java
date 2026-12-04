@@ -59,6 +59,16 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         // 与 mpv-android 官方 App 的默认取向一致：快速档 + gpu 输出
         MPVLib.INSTANCE.setOptionString("profile", "fast");
         MPVLib.INSTANCE.setOptionString("gpu-context", "android");
+        // 【诊断版】MPV 核心日志落盘：冻帧无声问题定位（实际用的硬解模式/解码器/AO/缓存状态全在里面），
+        // 与 last_crash.txt 同目录（files/mpv_log.txt）；定位完删此段
+        try {
+            java.io.File logDir = mAppContext.getExternalFilesDir(null);
+            if (logDir != null) {
+                MPVLib.INSTANCE.setOptionString("log-file", new java.io.File(logDir, "mpv_log.txt").getAbsolutePath());
+                MPVLib.INSTANCE.setOptionString("msg-level", "all=v");
+            }
+        } catch (Throwable ignored) {
+        }
         // 低配置优化（叠在 fast 档之上）：同步以音频为准、不做显示重采样；解码与输出两级丢帧，弱机跟不上时不硬追帧
         MPVLib.INSTANCE.setOptionString("video-sync", "audio");
         MPVLib.INSTANCE.setOptionString("framedrop", "decoder+vo");
