@@ -60,6 +60,7 @@ import com.github.tvbox.osc.util.LiveSniffer;
 import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
 import com.github.tvbox.osc.ui.dialog.LiveOptionDialog;
+import com.github.tvbox.osc.ui.dialog.LiveSubscribeDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelItemAdapter;
@@ -2222,6 +2223,20 @@ public class LivePlayActivity extends BaseActivity {
             }
             return;
         }
+        if (event.type == RefreshEvent.TYPE_LIVE_URL_CHANGE) {
+            // 网页扫码输入提交的直播地址（9978 服务页）：纯直播下由直播页消费（原先只有首页处理，纯直播后无人消费）
+            String liveUrl = event.obj == null ? "" : event.obj.toString();
+            if (!liveUrl.isEmpty()) {
+                activateLiveUrl(liveUrl);
+                Toast.makeText(mContext, "已切换直播地址", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        if (event.type == RefreshEvent.TYPE_EPG_URL_CHANGE) {
+            String epgUrl = event.obj == null ? "" : event.obj.toString();
+            if (!epgUrl.isEmpty()) activateEpgUrl(epgUrl);
+            return;
+        }
         if (event.type == RefreshEvent.TYPE_LIVEPLAY_UPDATE) {
             Bundle bundle = (Bundle) event.obj;
             int channelGroupIndex = bundle.getInt("groupIndex", 0);
@@ -2461,40 +2476,50 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
-    // 订阅管理：直播列表订阅（历史切换，同原「列表历史」）
+    // 订阅管理：列表订阅（酷9 风格弹窗：扫码输入 + 新增 + 历史列表）
     private void showLiveSubscribeDialog() {
-        ArrayList<String> liveHistory = Hawk.get(HawkConfig.LIVE_HISTORY, new ArrayList<String>());
-        if (liveHistory.isEmpty()) {
-            Toast.makeText(mContext, "暂无订阅历史，请先在应用设置里添加直播地址", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String current = Hawk.get(HawkConfig.LIVE_URL, "");
-        int idx = 0;
-        if (liveHistory.contains(current))
-            idx = liveHistory.indexOf(current);
-        final ApiHistoryDialog dialog = new ApiHistoryDialog(LivePlayActivity.this);
-        dialog.setTip(getString(R.string.dia_history_live));
-        dialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
+        new LiveSubscribeDialog(this, LiveSubscribeDialog.TYPE_LIVE, new LiveSubscribeDialog.OnSubscribeListener() {
             @Override
-            public void click(String liveURL) {
-                Hawk.put(HawkConfig.LIVE_URL, liveURL);
-                liveChannelGroupList.clear();
-                try {
-                    liveURL = Base64.encodeToString(liveURL.getBytes("UTF-8"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP);
-                    liveURL = "http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + liveURL;
-                    loadProxyLives(liveURL);
-                } catch (Throwable th) {
-                    th.printStackTrace();
-                }
-                dialog.dismiss();
+            public void onActivate(String url) {
+                activateLiveUrl(url);
             }
 
             @Override
-            public void del(String value, ArrayList<String> data) {
+            public void onDelete(String url, ArrayList<String> data) {
                 Hawk.put(HawkConfig.LIVE_HISTORY, data);
             }
-        }, liveHistory, idx);
-        dialog.show();
+        }).show();
+    }
+
+    // 启用一个直播订阅地址：存当前值、补进历史、走 proxy 包装加载（Xtream JSON 由 loadProxyLives 内部分流）
+    private void activateLiveUrl(String liveURL) {
+        Hawk.put(HawkConfig.LIVE_URL, liveURL);
+        ArrayList<String> history = Hawk.get(HawkConfig.LIVE_HISTORY, new ArrayList<String>());
+        if (!history.contains(liveURL)) {
+            history.add(liveURL);
+            Hawk.put(HawkConfig.LIVE_HISTORY, history);
+        }
+        liveChannelGroupList.clear();
+        try {
+            String encoded = Base64.encodeToString(liveURL.getBytes("UTF-8"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP);
+            loadProxyLives("http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + encoded);
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+    }
+
+    // 启用一个 EPG 订阅地址：存当前值、补进历史、清缓存重新拉取
+    private void activateEpgUrl(String epgURL) {
+        Hawk.put(HawkConfig.EPG_URL, epgURL);
+        ArrayList<String> history = Hawk.get(HawkConfig.EPG_HISTORY, new ArrayList<String>());
+        if (!history.contains(epgURL)) {
+            history.add(epgURL);
+            Hawk.put(HawkConfig.EPG_HISTORY, history);
+        }
+        epgStringAddress = epgURL;
+        hsEpg.clear();
+        getEpg(new Date());
+        Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
     }
 
     // 订阅管理：推送频道（显示本机推送地址，同一局域网浏览器打开后可推送播放地址）
@@ -2525,34 +2550,17 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void showEpgSubscribeDialog() {
-        ArrayList<String> epgHistory = Hawk.get(HawkConfig.EPG_HISTORY, new ArrayList<String>());
-        if (epgHistory.isEmpty()) {
-            Toast.makeText(mContext, "暂无 EPG 历史", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String currentEpg = Hawk.get(HawkConfig.EPG_URL, "");
-        int epgIdx = 0;
-        if (epgHistory.contains(currentEpg))
-            epgIdx = epgHistory.indexOf(currentEpg);
-        final ApiHistoryDialog epgDialog = new ApiHistoryDialog(LivePlayActivity.this);
-        epgDialog.setTip("EPG订阅");
-        epgDialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
+        new LiveSubscribeDialog(this, LiveSubscribeDialog.TYPE_EPG, new LiveSubscribeDialog.OnSubscribeListener() {
             @Override
-            public void click(String epgURL) {
-                Hawk.put(HawkConfig.EPG_URL, epgURL);
-                epgStringAddress = epgURL;
-                hsEpg.clear();
-                getEpg(new Date());
-                Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
-                epgDialog.dismiss();
+            public void onActivate(String url) {
+                activateEpgUrl(url);
             }
 
             @Override
-            public void del(String value, ArrayList<String> data) {
+            public void onDelete(String url, ArrayList<String> data) {
                 Hawk.put(HawkConfig.EPG_HISTORY, data);
             }
-        }, epgHistory, epgIdx);
-        epgDialog.show();
+        }).show();
     }
 
     private void showChannelSearchDialog() {
