@@ -93,6 +93,36 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         } else {
             MPVLib.INSTANCE.setOptionString("cache", "no");
         }
+        // MPV 设置里的附加开关（解码配置-MPV设置网格页）
+        if (Hawk.get(HawkConfig.MPV_BEST_PROBE, false)) {
+            // 最优探测：缩小探测体积与分析时长，换台/起播更快（个别流探测不足时关掉即可）
+            MPVLib.INSTANCE.setOptionString("demuxer-lavf-probesize", "1048576");
+            MPVLib.INSTANCE.setOptionString("demuxer-lavf-o", "analyzeduration=1000000");
+        }
+        if (Hawk.get(HawkConfig.MPV_AUDIO_PASSTHROUGH, false)) {
+            MPVLib.INSTANCE.setOptionString("audio-spdif", "ac3,dts,eac3,truehd,dts-hd");
+        }
+        if (Hawk.get(HawkConfig.MPV_AUDIO_SOFT, false)) {
+            MPVLib.INSTANCE.setOptionString("ad", "lavc");
+        }
+        if (Hawk.get(HawkConfig.MPV_DOLBY, false)) {
+            // 杜比音效：dynaudnorm 动态音量均衡（对白更清晰，夜间不炸耳）
+            MPVLib.INSTANCE.setOptionString("af", "lavfi=[dynaudnorm=f=150:g=15]");
+        }
+        // 用户自定义 mpv.conf（每行 key=value）：最后应用，覆盖上面的内置项
+        String mpvConf = Hawk.get(HawkConfig.MPV_CONF, "");
+        if (mpvConf != null && !mpvConf.trim().isEmpty()) {
+            for (String line : mpvConf.split("\\n")) {
+                String item = line.trim();
+                if (item.isEmpty() || item.startsWith("#")) continue;
+                int eq = item.indexOf('=');
+                if (eq <= 0) continue;
+                try {
+                    MPVLib.INSTANCE.setOptionString(item.substring(0, eq).trim(), item.substring(eq + 1).trim());
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         MPVLib.INSTANCE.init();
         // idle=yes：播完不退出核心，同一个播放器可反复 loadfile（上下集、换源）
         MPVLib.INSTANCE.setPropertyString("idle", "yes");

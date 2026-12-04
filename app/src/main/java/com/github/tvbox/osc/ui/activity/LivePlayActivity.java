@@ -2970,75 +2970,29 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void showMpvSettings() {
-        final String[] hwdecValues = {"mediacodec", "mediacodec-copy", "no"};
-        String hwdec = Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
-        int hwdecIdx = 0;
-        for (int i = 0; i < hwdecValues.length; i++) if (hwdecValues[i].equals(hwdec)) hwdecIdx = i;
-        String vo = Hawk.get(HawkConfig.MPV_VO, "gpu");
-        String gpuApi = Hawk.get(HawkConfig.MPV_GPU_API, "opengl");
-        boolean deinterlace = Hawk.get(HawkConfig.MPV_DEINTERLACE, false);
-        int cacheMb = Hawk.get(HawkConfig.MPV_CACHE_MB, 32);
-        final int hwdecCurrent = hwdecIdx;
-        new LiveOptionDialog(this, "MPV设置", new String[]{
-                "硬解（" + hwdec + "）",
-                "渲染（" + vo + "）",
-                "图形API（" + gpuApi + "）",
-                "去隔行（" + (deinterlace ? "开" : "关") + "）",
-                "缓存大小（" + (cacheMb <= 0 ? "关" : cacheMb + "MB") + "）"}, -1, new LiveOptionDialog.OnSelectListener() {
+        new com.github.tvbox.osc.ui.dialog.LiveMpvSettingsDialog(this, new com.github.tvbox.osc.ui.dialog.LiveMpvSettingsDialog.OnSaveListener() {
             @Override
-            public void onSelect(int index) {
-                if (index == 0) {
-                    new LiveOptionDialog(LivePlayActivity.this, "MPV硬解", new String[]{"直通（mediacodec，省电）", "拷贝（mediacodec-copy，兼容）", "软解（no）"},
-                            hwdecCurrent, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.MPV_HWDEC, hwdecValues[value]);
-                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else if (index == 1) {
-                    new LiveOptionDialog(LivePlayActivity.this, "MPV渲染", new String[]{"gpu", "gpu-next"},
-                            "gpu-next".equals(Hawk.get(HawkConfig.MPV_VO, "gpu")) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.MPV_VO, value == 1 ? "gpu-next" : "gpu");
-                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else if (index == 2) {
-                    new LiveOptionDialog(LivePlayActivity.this, "MPV图形API", new String[]{"opengl", "vulkan"},
-                            "vulkan".equals(Hawk.get(HawkConfig.MPV_GPU_API, "opengl")) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.MPV_GPU_API, value == 1 ? "vulkan" : "opengl");
-                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else if (index == 3) {
-                    new LiveOptionDialog(LivePlayActivity.this, "MPV去隔行", new String[]{"关闭", "开启"},
-                            Hawk.get(HawkConfig.MPV_DEINTERLACE, false) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.MPV_DEINTERLACE, value == 1);
-                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else {
-                    final int[] cacheValues = {0, 16, 32, 64, 128};
-                    int cur = 2;
-                    for (int i = 0; i < cacheValues.length; i++)
-                        if (cacheValues[i] == Hawk.get(HawkConfig.MPV_CACHE_MB, 32)) cur = i;
-                    new LiveOptionDialog(LivePlayActivity.this, "MPV缓存大小", new String[]{"关闭", "16MB", "32MB", "64MB", "128MB"},
-                            cur, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.MPV_CACHE_MB, cacheValues[value]);
-                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                }
+            public void onSaved() {
+                applyMpvSettingsNow();
             }
         }).show();
+    }
+
+    // MPV 设置保存后立即生效：当前引擎是 MPV 且有频道时，强制重建播放器工厂并重播当前频道，
+    // 让新参数走 initPlayer 全量应用（含 conf 与探测/音频开关）；不是 MPV 或没频道时仅保存
+    private void applyMpvSettingsNow() {
+        if (currentLiveChannelItem == null) {
+            Toast.makeText(mContext, "MPV 设置已保存", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int typeIdx = livePlayerManager.getLivePlayerType();
+        if (typeIdx != 5 && typeIdx != 6) {
+            Toast.makeText(mContext, "MPV 设置已保存，下次使用 MPV 时生效", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        livePlayerManager.changeLivePlayerType(mVideoView, typeIdx, currentLiveChannelItem.getChannelName());
+        replayChannel();
+        Toast.makeText(mContext, "MPV 设置已生效", Toast.LENGTH_SHORT).show();
     }
 
     // 订阅管理：推送频道（显示本机推送地址，同一局域网浏览器打开后可推送播放地址）

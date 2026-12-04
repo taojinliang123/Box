@@ -36,6 +36,11 @@ public class HawkConfig {
     public static final String EXO_DECODE = "exo_decode"; // 硬解码 / 软解码
     public static final String MPV_DECODE = "mpv_decode"; // 硬解码 / 软解码
     public static final String MPV_HWDEC = "mpv_hwdec"; // MPV设置：硬解模式 mediacodec-copy / mediacodec / no
+    public static final String MPV_BEST_PROBE = "mpv_best_probe"; // MPV设置：最优探测（缩小探测体积/时长，起播更快）
+    public static final String MPV_AUDIO_SOFT = "mpv_audio_soft"; // MPV设置：音频软解（ad=lavc）
+    public static final String MPV_AUDIO_PASSTHROUGH = "mpv_audio_passthrough"; // MPV设置：音频直通（audio-spdif）
+    public static final String MPV_DOLBY = "mpv_dolby"; // MPV设置：杜比音效（dynaudnorm 动态均衡）
+    public static final String MPV_CONF = "mpv_conf"; // MPV设置：自定义 mpv.conf 文本（每行 key=value，建核时最后应用）
     public static final String MPV_VO = "mpv_vo"; // MPV设置：渲染 gpu / gpu-next
     public static final String MPV_GPU_API = "mpv_gpu_api"; // MPV设置：图形API opengl / vulkan
     public static final String MPV_DEINTERLACE = "mpv_deinterlace"; // MPV设置：去隔行
