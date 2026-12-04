@@ -62,12 +62,12 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         // 低配置优化（叠在 fast 档之上）：同步以音频为准、不做显示重采样；解码与输出两级丢帧，弱机跟不上时不硬追帧
         MPVLib.INSTANCE.setOptionString("video-sync", "audio");
         MPVLib.INSTANCE.setOptionString("framedrop", "decoder+vo");
-        // 缩放双线性、关抖动与 HDR 逐帧峰值检测，省 GPU（fast 档已含大半，写明防 libmpv 版本差异）
+        // 缩放双线性、关抖动，省 GPU（fast 档已含大半，写明防 libmpv 版本差异）
+        // 注意：不动 hdr-compute-peak——HDR 逐帧峰值检测是 HDR 频道高对比度的关键，保持 mpv 默认开启
         MPVLib.INSTANCE.setOptionString("scale", "bilinear");
         MPVLib.INSTANCE.setOptionString("dscale", "bilinear");
         MPVLib.INSTANCE.setOptionString("cscale", "bilinear");
         MPVLib.INSTANCE.setOptionString("dither-depth", "no");
-        MPVLib.INSTANCE.setOptionString("hdr-compute-peak", "no");
         // 硬解默认直通 mediacodec（零拷贝，弱机省一整帧拷贝）；直通在本机加载失败时自动回退拷贝模式（见 END_FILE 处理）
         // 「解码配置」里存了 MPV_HWDEC 时以它为准；解码方式选了软解时以软解为准
         mHwdecMode = mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
