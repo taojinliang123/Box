@@ -44,6 +44,7 @@ public class HawkConfig {
     public static final String LIVE_SHIFT_END_MODE = "live_shift_end_mode"; // 时移设置：0=时移结束续播 1=结束返回直播
     public static final String LIVE_HIDE_EPG = "live_hide_epg"; // 显示设置：关闭EPG（底部节目信息）
     public static final String LIVE_LIST_LOGO = "live_list_logo"; // 显示设置：列表图标（频道列表台标）
+    public static final String LIVE_PLAYBACK_BADGE = "live_playback_badge"; // 显示设置：回看/时移标识（播放中角标）
     public static final String LIVE_RECONNECT = "live_reconnect"; // 断线重连档位 0关 1-5=1s/3s/5s/10s/20s
     public static final String LIVE_SPEED_INDEX = "live_speed_index"; // 直播倍速档位下标
     public static final String LIVE_TIME_SHIFT = "live_time_shift"; // 时移回看开关

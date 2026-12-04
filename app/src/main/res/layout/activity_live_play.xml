@@ -49,6 +49,21 @@
         android:textSize="20sp"
         android:visibility="gone" />
 
+    <TextView
+        android:id="@+id/tv_playback_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|left"
+        android:layout_marginLeft="24dp"
+        android:layout_marginBottom="28dp"
+        android:shadowColor="#FF000000"
+        android:shadowDx="1"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:textColor="#B3FFFFFF"
+        android:textSize="18sp"
+        android:visibility="gone" />
+
     <FrameLayout
         android:id="@+id/screensaverView"
         android:layout_width="match_parent"

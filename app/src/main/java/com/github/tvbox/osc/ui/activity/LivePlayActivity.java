@@ -168,6 +168,7 @@ public class LivePlayActivity extends BaseActivity {
     private android.widget.ImageView exitImageView;
     private boolean exitImageShown = false;
     private TextView tv_ai_caption;
+    private TextView tv_playback_badge;
     private LiveSniffer liveSniffer;
     private String currentPlayUrl = "";
     private LiveAsrEngine asrEngine;
@@ -318,6 +319,7 @@ public class LivePlayActivity extends BaseActivity {
         screensaverView = findViewById(R.id.screensaverView);
         exitImageView = findViewById(R.id.exitImageView);
         tv_ai_caption = findViewById(R.id.tv_ai_caption);
+        tv_playback_badge = findViewById(R.id.tv_playback_badge);
         ssCard = findViewById(R.id.ssCard);
         tv_ss_clock = findViewById(R.id.tv_ss_clock);
         tv_ss_name = findViewById(R.id.tv_ss_name);
@@ -931,8 +933,36 @@ public class LivePlayActivity extends BaseActivity {
                 }
                 mSeekBar.setProgress(currentPosition);
             }
+            updatePlaybackBadge();
         }
     };
+
+    // 回看/时移标识（显示设置「回放标识」控制）：回看中显示「回看」，直播拖后离边缘超过 30 秒显示「时移」，回到直播边缘隐藏
+    private void updatePlaybackBadge() {
+        if (tv_playback_badge == null) return;
+        if (!Hawk.get(HawkConfig.LIVE_PLAYBACK_BADGE, true)) {
+            tv_playback_badge.setVisibility(View.GONE);
+            return;
+        }
+        if (isSHIYI) {
+            tv_playback_badge.setText("回看");
+            tv_playback_badge.setVisibility(View.VISIBLE);
+            return;
+        }
+        try {
+            if (isVOD && mVideoView != null) {
+                int duration = (int) mVideoView.getDuration();
+                int position = (int) mVideoView.getCurrentPosition();
+                if (duration > 0 && duration - position > 30_000) {
+                    tv_playback_badge.setText("时移");
+                    tv_playback_badge.setVisibility(View.VISIBLE);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        tv_playback_badge.setVisibility(View.GONE);
+    }
 
     // playseek 时间戳（yyyyMMddHHmmss，GMT+8）转 epoch 毫秒，失败返回 0
     private long parseShiyiTime(String text) {
@@ -2104,6 +2134,11 @@ public class LivePlayActivity extends BaseActivity {
                         if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
                         break;
                     }
+                    case 8:
+                        dispSelect = !Hawk.get(HawkConfig.LIVE_PLAYBACK_BADGE, true);
+                        Hawk.put(HawkConfig.LIVE_PLAYBACK_BADGE, dispSelect);
+                        updatePlaybackBadge();
+                        break;
                     case 7: {
                         int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
                         Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
@@ -2497,7 +2532,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> playItems = new ArrayList<>(Arrays.asList("解码方式", "画面比例", "超时换源", "断线重连", "播放倍速", "渲染类型", "RTSP通道", "时移设置", "回放设置"));
         ArrayList<String> categoryItems = new ArrayList<>(Arrays.asList("跨选分类", "关闭密码"));
         ArrayList<String> subscribeItems = new ArrayList<>(Arrays.asList("频道搜索", "列表订阅", "EPG订阅", "推送频道"));
-        ArrayList<String> displayItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "列表图标", "隐藏台标", "关闭EPG", "隐藏频道号", "文字大小", "信息面板"));
+        ArrayList<String> displayItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "列表图标", "隐藏台标", "关闭EPG", "隐藏频道号", "文字大小", "信息面板", "回放标识"));
         ArrayList<String> personalItems = new ArrayList<>(Arrays.asList("换台反转", "时移回看", "轨道记忆", "快速退出", "开机自启"));
         ArrayList<String> uiItems = new ArrayList<>(Arrays.asList("本地视频", "本地音乐", "音频壁纸", "屏保"));
         ArrayList<String> otherItems = new ArrayList<>(Arrays.asList("AI字幕", "字幕翻译", "开始录制", "停止录制"));
@@ -2542,6 +2577,7 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(5).getLiveSettingItems().get(6).setItemName("文字大小（" + (initTextSize > 0 ? "+" + initTextSize : "" + initTextSize) + "）");
         String[] initStyleNames = {"标准", "简洁", "详细"};
         liveSettingGroupList.get(5).getLiveSettingItems().get(7).setItemName("信息面板（" + initStyleNames[Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0)] + "）");
+        liveSettingGroupList.get(5).getLiveSettingItems().get(8).setItemSelected(Hawk.get(HawkConfig.LIVE_PLAYBACK_BADGE, true));
         // 偏好设置（RTSP走TCP 已移入播放设置；时移总开关在此，播放设置里是时移结束行为）
         liveSettingGroupList.get(6).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
         liveSettingGroupList.get(6).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
