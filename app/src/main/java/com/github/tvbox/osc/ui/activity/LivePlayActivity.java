@@ -442,6 +442,9 @@ public class LivePlayActivity extends BaseActivity {
         } else if (tvBottomLayout.getVisibility() == View.VISIBLE) {
             mHandler.removeCallbacks(mHideChannelInfoRun);
             mHandler.post(mHideChannelInfoRun);
+        } else if (isSHIYI || isTimeshiftBehind()) {
+            // 时移/回看状态下按返回：先回直播，不退出（面板打开时仍先关面板）
+            returnToLive();
         } else {
             mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
             mHandler.removeCallbacks(mUpdateNetSpeedRun);
@@ -937,6 +940,38 @@ public class LivePlayActivity extends BaseActivity {
         }
     };
 
+    // 是否处于时移状态（可拖窗口的直播流且离直播边缘超过 30 秒，与角标显示条件一致）
+    private boolean isTimeshiftBehind() {
+        try {
+            if (!isVOD || mVideoView == null) return false;
+            int duration = (int) mVideoView.getDuration();
+            int position = (int) mVideoView.getCurrentPosition();
+            return duration > 0 && duration - position > 30_000;
+        } catch (Throwable th) {
+            return false;
+        }
+    }
+
+    // 从时移/回看返回直播：回看重拉本频道直播地址，时移直接 seek 到直播边缘
+    private void returnToLive() {
+        if (isSHIYI) {
+            isSHIYI = false;
+            shiyiStartMs = 0;
+            shiyiEndMs = 0;
+            mHandler.removeCallbacks(mShiyiEdgeWatchdog);
+            replayChannel();
+        } else {
+            try {
+                int duration = (int) mVideoView.getDuration();
+                if (duration > 0) mVideoView.seekTo(duration);
+            } catch (Throwable th) {
+                th.printStackTrace();
+            }
+        }
+        updatePlaybackBadge();
+        Toast.makeText(mContext, "已返回直播", Toast.LENGTH_SHORT).show();
+    }
+
     // 回看/时移标识（显示设置「回放标识」控制）：回看中显示「回看」，直播拖后离边缘超过 30 秒显示「时移」，回到直播边缘隐藏
     private void updatePlaybackBadge() {
         if (tv_playback_badge == null) return;
@@ -949,17 +984,10 @@ public class LivePlayActivity extends BaseActivity {
             tv_playback_badge.setVisibility(View.VISIBLE);
             return;
         }
-        try {
-            if (isVOD && mVideoView != null) {
-                int duration = (int) mVideoView.getDuration();
-                int position = (int) mVideoView.getCurrentPosition();
-                if (duration > 0 && duration - position > 30_000) {
-                    tv_playback_badge.setText("时移");
-                    tv_playback_badge.setVisibility(View.VISIBLE);
-                    return;
-                }
-            }
-        } catch (Throwable ignored) {
+        if (isTimeshiftBehind()) {
+            tv_playback_badge.setText("时移");
+            tv_playback_badge.setVisibility(View.VISIBLE);
+            return;
         }
         tv_playback_badge.setVisibility(View.GONE);
     }
