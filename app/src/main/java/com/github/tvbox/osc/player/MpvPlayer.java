@@ -40,6 +40,8 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     private int mVideoHeight;
 
     private final boolean mSoftDecode;
+    private String mHwdecMode;
+    private boolean mHwdecRetried;
 
     public MpvPlayer(Context context) {
         this(context, false);
@@ -54,11 +56,27 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     public void initPlayer() {
         if (mCreated) return;
         MPVLib.INSTANCE.create(mAppContext);
-        // 与 mpv-android 官方 App 的默认取向一致：快速档 + 硬解拷贝 + gpu 输出
+        // 与 mpv-android 官方 App 的默认取向一致：快速档 + gpu 输出
         MPVLib.INSTANCE.setOptionString("profile", "fast");
         MPVLib.INSTANCE.setOptionString("gpu-context", "android");
-        // 「解码配置」里的 MPV 详细参数（Hawk 存全局值）；解码方式选了软解时以软解为准
-        MPVLib.INSTANCE.setOptionString("hwdec", mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec-copy"));
+        // 低配置优化（叠在 fast 档之上）：同步以音频为准、不做显示重采样；解码与输出两级丢帧，弱机跟不上时不硬追帧
+        MPVLib.INSTANCE.setOptionString("video-sync", "audio");
+        MPVLib.INSTANCE.setOptionString("framedrop", "decoder+vo");
+        // 缩放双线性、关抖动与 HDR 逐帧峰值检测，省 GPU（fast 档已含大半，写明防 libmpv 版本差异）
+        MPVLib.INSTANCE.setOptionString("scale", "bilinear");
+        MPVLib.INSTANCE.setOptionString("dscale", "bilinear");
+        MPVLib.INSTANCE.setOptionString("cscale", "bilinear");
+        MPVLib.INSTANCE.setOptionString("dither-depth", "no");
+        MPVLib.INSTANCE.setOptionString("hdr-compute-peak", "no");
+        // 硬解默认直通 mediacodec（零拷贝，弱机省一整帧拷贝）；直通在本机加载失败时自动回退拷贝模式（见 END_FILE 处理）
+        // 「解码配置」里存了 MPV_HWDEC 时以它为准；解码方式选了软解时以软解为准
+        mHwdecMode = mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
+        MPVLib.INSTANCE.setOptionString("hwdec", mHwdecMode);
+        // 软解省力：跳过非参考帧的环路滤波 + lavc 快速模式（H.264/HEVC 软解提速明显，画质代价小；硬解时自动忽略）
+        if ("no".equals(mHwdecMode)) {
+            MPVLib.INSTANCE.setOptionString("vd-lavc-skiploopfilter", "nonref");
+            MPVLib.INSTANCE.setOptionString("vd-lavc-fast", "yes");
+        }
         MPVLib.INSTANCE.setOptionString("vo", Hawk.get(HawkConfig.MPV_VO, "gpu"));
         MPVLib.INSTANCE.setOptionString("gpu-api", Hawk.get(HawkConfig.MPV_GPU_API, "opengl"));
         MPVLib.INSTANCE.setOptionString("deinterlace", Hawk.get(HawkConfig.MPV_DEINTERLACE, false) ? "yes" : "no");
@@ -70,6 +88,8 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         if (mpvCacheMb > 0) {
             MPVLib.INSTANCE.setOptionString("cache", "yes");
             MPVLib.INSTANCE.setOptionString("demuxer-max-bytes", mpvCacheMb + "MiB");
+            // 回看缓存只留前向的 1/4，低内存设备防缓存吃满 RAM
+            MPVLib.INSTANCE.setOptionString("demuxer-max-back-bytes", Math.max(1, mpvCacheMb / 4) + "MiB");
         } else {
             MPVLib.INSTANCE.setOptionString("cache", "no");
         }
@@ -396,6 +416,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) {
             updateVideoSize();
             mMainHandler.post(() -> {
+                mHwdecRetried = false;
                 if (mPlayerEventListener == null) return;
                 if (!mPreparedFired) {
                     mPreparedFired = true;
@@ -422,8 +443,23 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
             mMainHandler.post(() -> {
                 if (mPlayerEventListener == null) return;
                 if (wasPrepared) mPlayerEventListener.onCompletion();
-                else mPlayerEventListener.onError(-1, "MPV 播放失败");
+                else if (!tryHwdecFallback()) mPlayerEventListener.onError(-1, "MPV 播放失败");
             });
+        }
+    }
+
+    // 直通硬解（mediacodec）在个别机型上建解码器/输出会失败：首次加载失败时自动回退拷贝模式重装载一次，不把错误抛给上层
+    private boolean tryHwdecFallback() {
+        if (mHwdecRetried || mHwdecMode == null) return false;
+        if (!mHwdecMode.contains("mediacodec") || mHwdecMode.contains("copy")) return false;
+        mHwdecRetried = true;
+        mHwdecMode = "mediacodec-copy";
+        try {
+            MPVLib.INSTANCE.setPropertyString("hwdec", "mediacodec-copy");
+            prepareAsync();
+            return true;
+        } catch (Throwable th) {
+            return false;
         }
     }
 

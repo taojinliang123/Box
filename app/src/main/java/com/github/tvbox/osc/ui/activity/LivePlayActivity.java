@@ -2970,8 +2970,8 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void showMpvSettings() {
-        final String[] hwdecValues = {"mediacodec-copy", "mediacodec", "no"};
-        String hwdec = Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec-copy");
+        final String[] hwdecValues = {"mediacodec", "mediacodec-copy", "no"};
+        String hwdec = Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
         int hwdecIdx = 0;
         for (int i = 0; i < hwdecValues.length; i++) if (hwdecValues[i].equals(hwdec)) hwdecIdx = i;
         String vo = Hawk.get(HawkConfig.MPV_VO, "gpu");
@@ -2988,7 +2988,7 @@ public class LivePlayActivity extends BaseActivity {
             @Override
             public void onSelect(int index) {
                 if (index == 0) {
-                    new LiveOptionDialog(LivePlayActivity.this, "MPV硬解", new String[]{"自动拷贝（mediacodec-copy）", "直通（mediacodec）", "软解（no）"},
+                    new LiveOptionDialog(LivePlayActivity.this, "MPV硬解", new String[]{"直通（mediacodec，省电）", "拷贝（mediacodec-copy，兼容）", "软解（no）"},
                             hwdecCurrent, new LiveOptionDialog.OnSelectListener() {
                         @Override
                         public void onSelect(int value) {
