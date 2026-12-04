@@ -60,6 +60,7 @@ import com.github.tvbox.osc.util.LiveSniffer;
 import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
 import com.github.tvbox.osc.ui.dialog.LiveOptionDialog;
+import com.github.tvbox.osc.ui.dialog.LiveExitDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSubscribeDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
@@ -446,22 +447,45 @@ public class LivePlayActivity extends BaseActivity {
             // 时移/回看状态下按返回：先回直播，不退出（面板打开时仍先关面板）
             mExitTime = 0;
             returnToLive();
-        } else {
-            // 直播状态：2 秒内连按两次返回才退出（偏好里开了快速退出则一次退出）；第一次只提示，不提前清理（原先第一次按就摘了时钟/进度刷新，还没退出界面就冻住）
-            if (!Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false) && System.currentTimeMillis() - mExitTime >= 2000) {
+        } else if (Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false)) {
+            // 快速退出（酷9）：2 秒内连按两次返回才退出，第一次只提示、不提前清理
+            if (System.currentTimeMillis() - mExitTime >= 2000) {
                 mExitTime = System.currentTimeMillis();
                 Toast.makeText(mContext, getString(R.string.hm_exit_live), Toast.LENGTH_SHORT).show();
                 return;
             }
-            mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
-            mHandler.removeCallbacks(mUpdateNetSpeedRun);
-            mHandler.removeCallbacks(mUpdateTimeRun);
-            mHandler.removeCallbacks(tv_sys_timeRunnable);
-            exit();
+            doExit();
+        } else {
+            // 非快速退出（酷9）：弹退出对话框（休息一会/设置选项），返回键关窗
+            showExitDialog();
         }
     }
 
     private long mExitTime = 0;
+
+    // 真正退出前的清理（摘掉定时刷新）+ 走 exit()（含壳配置退出图）
+    private void doExit() {
+        mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
+        mHandler.removeCallbacks(mUpdateNetSpeedRun);
+        mHandler.removeCallbacks(mUpdateTimeRun);
+        mHandler.removeCallbacks(tv_sys_timeRunnable);
+        exit();
+    }
+
+    // 非快速退出的退出对话框（酷9 样式）
+    private void showExitDialog() {
+        new LiveExitDialog(this, new LiveExitDialog.OnExitListener() {
+            @Override
+            public void onRest() {
+                doExit();
+            }
+
+            @Override
+            public void onSettings() {
+                startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+            }
+        }).show();
+    }
 
     private void exit() {
         // 壳配置退出图：先全屏展示约 1.2 秒再走原退出流程
