@@ -1111,8 +1111,8 @@ public class LivePlayActivity extends BaseActivity {
         public void run() {
             if (!isSHIYI || mVideoView == null) return;
             try {
-                int duration = mVideoView.getDuration();
-                int position = mVideoView.getCurrentPosition();
+                int duration = (int) mVideoView.getDuration();
+                int position = (int) mVideoView.getCurrentPosition();
                 if (duration > 0 && position > 0 && duration - position <= 10_000) {
                     if (position == lastShiyiPos) {
                         shiyiStuckCount++;
