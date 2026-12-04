@@ -17,16 +17,19 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 构建时拉取 MPV 原生载荷：从 mpv-android 官方发布（2026-09-17，源码提交 fdf74f6）
+ * 构建时拉取 MPV 原生载荷：从 mpv-android 官方发布（2025-08-25）
  * 下载两个单 ABI 发布包，SHA-256 校验通过后把其中的 .so 解到输出目录，
  * 供 app 的 jniLibs 打包。二进制不进仓库，版本与哈希都钉死在本类里；
- * 与载荷配套的 Java/Kotlin 桥 MPVLib.kt 取自同一提交，已入库。
+ * Java/Kotlin 桥 MPVLib.kt 仍用 2026-09-17 提交那份——桥的 JNI 函数集（17 个）
+ * 已逐一核对与本构建的 libplayer.so 完全一致，.so 清单（10 个/ABI）也相同。
+ * 为何不用最新 2026-09-17 构建：它在用户手机上 MPV 只出一帧、无声、假暂停，
+ * 换这套更早的官方构建（mpv/ffmpeg 快照不同）做对照，定位是否为构建问题。
  */
 public abstract class FetchMpvPayloadTask extends DefaultTask {
 
     private static final String[][] PAYLOADS = {
-            {"arm64-v8a", "https://github.com/mpv-android/mpv-android/releases/download/2026-09-17/app-default-arm64-v8a-release.apk", "0b0e0a534dd6b8d2b117f06952e0600064ad97702e48bff02543e3e32107803d"},
-            {"armeabi-v7a", "https://github.com/mpv-android/mpv-android/releases/download/2026-09-17/app-default-armeabi-v7a-release.apk", "30c63f5528530f56cdece5d6466c749976f01bdcd8c8e67ae76e70a54b7243aa"},
+            {"arm64-v8a", "https://github.com/mpv-android/mpv-android/releases/download/2025-08-25/app-default-arm64-v8a-release.apk", "ba121364ea27db747a4031d924d6d2c06749bf03b9ae6052544640460821826b"},
+            {"armeabi-v7a", "https://github.com/mpv-android/mpv-android/releases/download/2025-08-25/app-default-armeabi-v7a-release.apk", "c7c28d4c41e5ac8708497f24e29299855ba3a6a575b1d37f77391b05dd21b15e"},
     };
 
     @OutputDirectory
