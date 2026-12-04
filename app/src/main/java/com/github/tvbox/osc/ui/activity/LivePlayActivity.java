@@ -1158,14 +1158,19 @@ public class LivePlayActivity extends BaseActivity {
             mHandler.removeCallbacks(mHideChannelInfoRun);
             mHandler.post(mHideChannelInfoRun);
         } else if (tvRightSettingLayout.getVisibility() == View.INVISIBLE) {
-            if (!isCurrentLiveChannelValid()) return;
-            //重新载入默认状态
-            loadCurrentSourceList();
-            loadCurrentTrackList();
+            // 纯直播：没有频道时也要能打开设置面板——「直播地址/应用设置」是添加地址的唯一入口，
+            // 原逻辑要求先有频道（isCurrentLiveChannelValid 拦截+提示），无地址时永远进不去、成死循环。
+            // 无频道时跳过线路/音轨的载入（这两组保持空），其余组照常可用
+            boolean hasChannel = currentLiveChannelItem != null;
+            if (hasChannel) {
+                //重新载入默认状态
+                loadCurrentSourceList();
+                loadCurrentTrackList();
+            }
             liveSettingGroupAdapter.setNewData(liveSettingGroupList);
             selectSettingGroup(0, false);
             mSettingGroupView.scrollToPosition(0);
-            mSettingItemView.scrollToPosition(currentLiveChannelItem.getSourceIndex());
+            if (hasChannel) mSettingItemView.scrollToPosition(currentLiveChannelItem.getSourceIndex());
             mHandler.postDelayed(mFocusAndShowSettingGroup, 200);
         } else {
             mBack.setVisibility(View.INVISIBLE);
