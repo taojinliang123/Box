@@ -197,6 +197,21 @@ public class LivePlayerManager {
         }
     }
 
+    public int getLiveRenderType() {
+        return Hawk.get(HawkConfig.PLAY_RENDER, 0);
+    }
+
+    public void changeLiveRenderType(VideoView videoView, int renderType) {
+        Hawk.put(HawkConfig.PLAY_RENDER, renderType);
+        try {
+            defaultPlayerConfig.put("pr", renderType);
+            if (currentPlayerConfig != null) currentPlayerConfig.put("pr", renderType);
+        } catch (JSONException e) {
+            e.printStackTrace();
+        }
+        PlayerHelper.updateCfg(videoView, currentPlayerConfig != null ? currentPlayerConfig : defaultPlayerConfig);
+    }
+
     public void changeLivePlayerScale(@NonNull VideoView videoView, int playerScale, String channelName){
         videoView.setScreenScaleType(playerScale);
 
