@@ -61,7 +61,7 @@ import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
 import com.github.tvbox.osc.ui.dialog.LiveOptionDialog;
 import com.github.tvbox.osc.ui.dialog.LiveExitDialog;
-import com.github.tvbox.osc.ui.dialog.LiveSubscribeDialog;
+import com.github.tvbox.osc.ui.dialog.LiveApiDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelGroupAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveChannelItemAdapter;
@@ -2379,6 +2379,57 @@ public class LivePlayActivity extends BaseActivity {
             }).start();
             return;
         }
+        // 本地文件订阅（file://、绝对路径、clan://localhost/）：直接读文件内容，走同一套解析
+        if (url.startsWith("file://") || url.startsWith("/") || url.startsWith("clan://localhost/")) {
+            showLoading();
+            final String localAddress = url;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        String path = localAddress;
+                        if (path.startsWith("clan://localhost/")) {
+                            path = android.os.Environment.getExternalStorageDirectory().getAbsolutePath() + "/" + path.substring("clan://localhost/".length());
+                        } else if (path.startsWith("file://")) {
+                            path = path.substring("file://".length());
+                        }
+                        java.io.File file = new java.io.File(path);
+                        java.io.FileInputStream input = new java.io.FileInputStream(file);
+                        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                        byte[] chunk = new byte[8192];
+                        int read;
+                        while ((read = input.read(chunk)) != -1) {
+                            buffer.write(chunk, 0, read);
+                        }
+                        input.close();
+                        byte[] bytes = buffer.toByteArray();
+                        String content = new String(bytes, "UTF-8");
+                        if (content.contains("�")) {
+                            try {
+                                content = new String(bytes, "GBK");
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        final String text = content;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                onLivesLoaded(text);
+                            }
+                        });
+                    } catch (Throwable th) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(App.getInstance(), getString(R.string.act_live_play_network_error), Toast.LENGTH_LONG).show();
+                                showSuccess();
+                            }
+                        });
+                    }
+                }
+            }).start();
+            return;
+        }
         showLoading();
         OkGo.<String>get(url).execute(new AbsCallback<String>() {
 
@@ -2784,19 +2835,22 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
-    // 订阅管理：列表订阅（酷9 风格弹窗：扫码输入 + 新增 + 历史列表）
+    // 订阅管理：列表订阅/EPG订阅共用一个弹窗——沿用应用自带 ApiDialog 版式（扫码 + 直播/EPG/代理字段），
+    // 去掉数据源地址一行；直播源地址旁可「选择」本地文件订阅
     private void showLiveSubscribeDialog() {
-        new LiveSubscribeDialog(this, LiveSubscribeDialog.TYPE_LIVE, new LiveSubscribeDialog.OnSubscribeListener() {
-            @Override
-            public void onActivate(String url) {
-                activateLiveUrl(url);
-            }
+        showLiveApiDialog();
+    }
 
+    private void showLiveApiDialog() {
+        LiveApiDialog dialog = new LiveApiDialog(this);
+        dialog.setOnSubmitListener(new LiveApiDialog.OnSubmitListener() {
             @Override
-            public void onDelete(String url, ArrayList<String> data) {
-                Hawk.put(HawkConfig.LIVE_HISTORY, data);
+            public void onSubmit(String liveUrl, String epgUrl) {
+                if (!liveUrl.isEmpty()) activateLiveUrl(liveUrl);
+                if (!epgUrl.isEmpty()) activateEpgUrl(epgUrl);
             }
-        }).show();
+        });
+        dialog.show();
     }
 
     // 启用一个直播订阅地址：存当前值、补进历史、走 proxy 包装加载（Xtream JSON 由 loadProxyLives 内部分流）
@@ -3015,17 +3069,7 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void showEpgSubscribeDialog() {
-        new LiveSubscribeDialog(this, LiveSubscribeDialog.TYPE_EPG, new LiveSubscribeDialog.OnSubscribeListener() {
-            @Override
-            public void onActivate(String url) {
-                activateEpgUrl(url);
-            }
-
-            @Override
-            public void onDelete(String url, ArrayList<String> data) {
-                Hawk.put(HawkConfig.EPG_HISTORY, data);
-            }
-        }).show();
+        showLiveApiDialog();
     }
 
     private void showChannelSearchDialog() {

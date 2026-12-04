@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="@dimen/vs_10">
+
+    <TextView
+        android:id="@+id/tvFileKind"
+        android:layout_width="@dimen/vs_90"
+        android:layout_height="wrap_content"
+        android:textColor="@color/color_FFFFFF_50"
+        android:textSize="@dimen/ts_22" />
+
+    <TextView
+        android:id="@+id/tvFileName"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:singleLine="true"
+        android:textColor="@color/color_FFFFFF"
+        android:textSize="@dimen/ts_22" />
+
+    <TextView
+        android:id="@+id/tvFileMeta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="@color/color_FFFFFF_50"
+        android:textSize="@dimen/ts_22" />
+</LinearLayout>
