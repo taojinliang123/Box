@@ -1166,6 +1166,10 @@ public class LivePlayActivity extends BaseActivity {
                 //重新载入默认状态
                 loadCurrentSourceList();
                 loadCurrentTrackList();
+            } else {
+                // 无频道时 initLiveState 没跑过，播放器管理器的当前配置还是空的，
+                // 先初始化一遍（只建默认配置、不播任何东西），否则切到比例/解码组读配置会空指针
+                livePlayerManager.init(mVideoView);
             }
             liveSettingGroupAdapter.setNewData(liveSettingGroupList);
             selectSettingGroup(0, false);
@@ -1738,7 +1742,7 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void selectSettingGroup(int position, boolean focus) {
-        if (!isCurrentLiveChannelValid()) return;
+        // 不再要求先有频道：无频道时也要能在各组之间切换（理由同 showSettingGroup）
         if (focus) {
             liveSettingGroupAdapter.setFocusedGroupIndex(position);
             liveSettingItemAdapter.setFocusedItemIndex(-1);
@@ -1751,7 +1755,8 @@ public class LivePlayActivity extends BaseActivity {
 
         switch (position) {
             case 0:
-                liveSettingItemAdapter.selectItem(currentLiveChannelItem.getSourceIndex(), true, false);
+                if (currentLiveChannelItem != null)
+                    liveSettingItemAdapter.selectItem(currentLiveChannelItem.getSourceIndex(), true, false);
                 break;
             case 1:
                 liveSettingItemAdapter.selectItem(livePlayerManager.getLivePlayerScale(), true, true);
@@ -1826,9 +1831,14 @@ public class LivePlayActivity extends BaseActivity {
                 playChannel(currentChannelGroupIndex, currentLiveChannelIndex, true);
                 break;
             case 1://画面比例
-                livePlayerManager.changeLivePlayerScale(mVideoView, position, currentLiveChannelItem.getChannelName());
+                livePlayerManager.changeLivePlayerScale(mVideoView, position, currentLiveChannelItem == null ? null : currentLiveChannelItem.getChannelName());
                 break;
             case 2://播放解码
+                if (currentLiveChannelItem == null) {
+                    // 无频道：只保存为默认引擎，不走重播流程
+                    livePlayerManager.changeLivePlayerType(mVideoView, position, null);
+                    break;
+                }
                 mVideoView.release();
                 livePlayerManager.changeLivePlayerType(mVideoView, position, currentLiveChannelItem.getChannelName());
                 mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));

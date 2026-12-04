@@ -155,10 +155,26 @@ public class LivePlayerManager {
         }
         PlayerHelper.updateCfg(videoView, playerConfig);
 
-        if (playerConfig.toString().equals(defaultPlayerConfig.toString()))
+        if (channelName == null) {
+            // 无频道（还没配地址）时改的是默认：写回全局键（init 的默认值正来自这些键），并同步内存默认
+            try {
+                Hawk.put(HawkConfig.LIVE_PLAYER_TYPE, playerConfig.getInt("pl"));
+                Hawk.put(HawkConfig.IJK_CODEC, playerConfig.optString("ijk", "软解码"));
+                Hawk.put(HawkConfig.EXO_DECODE, playerConfig.optString("exo", "硬解码"));
+                Hawk.put(HawkConfig.MPV_DECODE, playerConfig.optString("mpv", "硬解码"));
+                defaultPlayerConfig.put("pl", playerConfig.getInt("pl"));
+                defaultPlayerConfig.put("ijk", playerConfig.optString("ijk", "软解码"));
+                defaultPlayerConfig.put("exo", playerConfig.optString("exo", "硬解码"));
+                defaultPlayerConfig.put("mpv", playerConfig.optString("mpv", "硬解码"));
+                defaultPlayerConfig.put("auto", playerConfig.optInt("auto", 0));
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        } else if (playerConfig.toString().equals(defaultPlayerConfig.toString())) {
             Hawk.delete(channelName);
-        else
+        } else {
             Hawk.put(channelName, playerConfig);
+        }
 
         currentPlayerConfig = playerConfig;
     }
@@ -190,10 +206,19 @@ public class LivePlayerManager {
         } catch (JSONException e) {
             e.printStackTrace();
         }
-        if (playerConfig.toString().equals(defaultPlayerConfig.toString()))
+        if (channelName == null) {
+            // 无频道时改默认比例（init 的默认值来自 PLAY_SCALE）
+            Hawk.put(HawkConfig.PLAY_SCALE, playerScale);
+            try {
+                defaultPlayerConfig.put("sc", playerScale);
+            } catch (JSONException e) {
+                e.printStackTrace();
+            }
+        } else if (playerConfig.toString().equals(defaultPlayerConfig.toString())) {
             Hawk.delete(channelName);
-        else
+        } else {
             Hawk.put(channelName, playerConfig);
+        }
 
         currentPlayerConfig = playerConfig;
     }
