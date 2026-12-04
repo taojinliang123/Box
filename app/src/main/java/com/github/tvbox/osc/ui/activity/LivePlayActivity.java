@@ -1759,10 +1759,7 @@ public class LivePlayActivity extends BaseActivity {
                     liveSettingItemAdapter.selectItem(currentLiveChannelItem.getSourceIndex(), true, false);
                 break;
             case 1:
-                liveSettingItemAdapter.selectItem(livePlayerManager.getLivePlayerScale(), true, true);
-                break;
-            case 2:
-                liveSettingItemAdapter.selectItem(livePlayerManager.getLivePlayerType(), true, true);
+                syncPlaySettingSelections();
                 break;
         }
         int scrollToPosition = liveSettingItemAdapter.getSelectedItemIndex();
@@ -1820,253 +1817,214 @@ public class LivePlayActivity extends BaseActivity {
 
     private void clickSettingItem(int position) {
         int settingGroupIndex = liveSettingGroupAdapter.getSelectedGroupIndex();
-        if (settingGroupIndex < 7) {
+        if (settingGroupIndex == 0 || settingGroupIndex == 2) {
             if (position == liveSettingItemAdapter.getSelectedItemIndex())
                 return;
             liveSettingItemAdapter.selectItem(position, true, true);
+        } else if (settingGroupIndex == 1) {
+            // 播放设置合并组：点已选中项跳过（避免重复点解码引起重播），选中态按段更新
+            if (position >= 0 && position < liveSettingItemAdapter.getData().size()
+                    && liveSettingItemAdapter.getData().get(position).isItemSelected())
+                return;
+            selectPlaySettingItem(position);
         }
         switch (settingGroupIndex) {
             case 0://线路切换
                 currentLiveChannelItem.setSourceIndex(position);
                 playChannel(currentChannelGroupIndex, currentLiveChannelIndex, true);
                 break;
-            case 1://画面比例
-                livePlayerManager.changeLivePlayerScale(mVideoView, position, currentLiveChannelItem == null ? null : currentLiveChannelItem.getChannelName());
-                break;
-            case 2://播放解码
-                if (currentLiveChannelItem == null) {
-                    // 无频道：只保存为默认引擎，不走重播流程
-                    livePlayerManager.changeLivePlayerType(mVideoView, position, null);
-                    break;
+            case 1://播放设置（0-6 画面比例 / 7-14 播放解码 / 15-21 超时换源 / 22-27 断线重连 / 28-34 播放倍速）
+                if (position < 7) {
+                    livePlayerManager.changeLivePlayerScale(mVideoView, position, currentLiveChannelItem == null ? null : currentLiveChannelItem.getChannelName());
+                } else if (position < 15) {
+                    int typeIndex = position - 7;
+                    if (currentLiveChannelItem == null) {
+                        // 无频道：只保存为默认引擎，不走重播流程
+                        livePlayerManager.changeLivePlayerType(mVideoView, typeIndex, null);
+                    } else {
+                        mVideoView.release();
+                        livePlayerManager.changeLivePlayerType(mVideoView, typeIndex, currentLiveChannelItem.getChannelName());
+                        mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
+                        mVideoView.start();
+                    }
+                } else if (position < 22) {
+                    Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, position - 15);
+                } else if (position < 28) {
+                    Hawk.put(HawkConfig.LIVE_RECONNECT, position - 22);
+                    liveReconnectAttempts = 0;
+                } else {
+                    Hawk.put(HawkConfig.LIVE_SPEED_INDEX, position - 28);
+                    mVideoView.setSpeed(LIVE_SPEEDS[position - 28]);
                 }
-                mVideoView.release();
-                livePlayerManager.changeLivePlayerType(mVideoView, position, currentLiveChannelItem.getChannelName());
-                mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
-                mVideoView.start();
                 break;
-            case 3://音轨
+            case 2://音轨
                 if (position >= 0 && position < currentAudioTracks.size()) {
                     TrackInfoBean bean = currentAudioTracks.get(position);
                     applyAudioTrack(bean);
                     saveAudioTrackMemory(bean);
                 }
                 break;
-            case 4://超时换源
-                Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, position);
-                break;
-            case 5://断线重连
-                Hawk.put(HawkConfig.LIVE_RECONNECT, position);
-                liveReconnectAttempts = 0;
-                break;
-            case 6://播放倍速
-                Hawk.put(HawkConfig.LIVE_SPEED_INDEX, position);
-                mVideoView.setSpeed(LIVE_SPEEDS[position]);
-                break;
-            case 7://偏好设置
-                boolean select = false;
+            case 3://分类管理
+                boolean catSelect = false;
                 switch (position) {
                     case 0:
-                        select = !Hawk.get(HawkConfig.LIVE_SHOW_TIME, false);
-                        Hawk.put(HawkConfig.LIVE_SHOW_TIME, select);
+                        catSelect = !Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false);
+                        Hawk.put(HawkConfig.LIVE_CROSS_GROUP, catSelect);
+                        break;
+                    case 1:
+                        // takagen99 : Added Skip Password Option
+                        catSelect = !Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false);
+                        Hawk.put(HawkConfig.LIVE_SKIP_PASSWORD, catSelect);
+                        break;
+                }
+                liveSettingItemAdapter.selectItem(position, catSelect, false);
+                break;
+            case 4://订阅管理
+                switch (position) {
+                    case 0:
+                        showChannelSearchDialog();
+                        break;
+                    case 1:
+                        showLiveSubscribeDialog();
+                        break;
+                    case 2:
+                        showEpgSubscribeDialog();
+                        break;
+                    case 3:
+                        showPushAddressDialog();
+                        break;
+                }
+                break;
+            case 5://显示设置
+                boolean dispSelect = false;
+                switch (position) {
+                    case 0:
+                        dispSelect = !Hawk.get(HawkConfig.LIVE_SHOW_TIME, false);
+                        Hawk.put(HawkConfig.LIVE_SHOW_TIME, dispSelect);
                         showTime();
                         break;
                     case 1:
-                        select = !Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false);
-                        Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, select);
+                        dispSelect = !Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false);
+                        Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, dispSelect);
                         showNetSpeed();
                         break;
                     case 2:
-                        select = !Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false);
-                        Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, select);
-                        break;
-                    case 3:
-                        select = !Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false);
-                        Hawk.put(HawkConfig.LIVE_CROSS_GROUP, select);
-                        break;
-                    case 4:
-                        // takagen99 : Added Skip Password Option
-                        select = !Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false);
-                        Hawk.put(HawkConfig.LIVE_SKIP_PASSWORD, select);
-                        break;
-//                    case 5:
-//                        // takagen99 : Added Live History list selection - 直播列表
-//                        ArrayList<String> liveHistory = Hawk.get(HawkConfig.LIVE_HISTORY, new ArrayList<String>());
-//                        if (liveHistory.isEmpty())
-//                            return;
-//                        String current = Hawk.get(HawkConfig.LIVE_URL, "");
-//                        int idx = 0;
-//                        if (liveHistory.contains(current))
-//                            idx = liveHistory.indexOf(current);
-//                        ApiHistoryDialog dialog = new ApiHistoryDialog(LivePlayActivity.this);
-//                        dialog.setTip(getString(R.string.dia_history_live));
-//                        dialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
-//                            @Override
-//                            public void click(String liveURL) {
-//                                Hawk.put(HawkConfig.LIVE_URL, liveURL);
-//                                liveChannelGroupList.clear();
-//                                try {
-//                                    liveURL = Base64.encodeToString(liveURL.getBytes("UTF-8"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP);
-//                                    liveURL = "http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + liveURL;
-//                                    loadProxyLives(liveURL);
-//                                } catch (Throwable th) {
-//                                    th.printStackTrace();
-//                                }
-//                                dialog.dismiss();
-//                            }
-//
-//                            @Override
-//                            public void del(String value, ArrayList<String> data) {
-//                                Hawk.put(HawkConfig.LIVE_HISTORY, data);
-//                            }
-//                        }, liveHistory, idx);
-//                        dialog.show();
-//                        break;
-                    case 5:
-                        select = !Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true);
-                        Hawk.put(HawkConfig.LIVE_TIME_SHIFT, select);
-                        break;
-                    case 6:
-                        select = !Hawk.get(HawkConfig.LIVE_RTSP_TCP, true);
-                        Hawk.put(HawkConfig.LIVE_RTSP_TCP, select);
-                        break;
-                    case 7:
-                        select = !Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false);
-                        Hawk.put(HawkConfig.LIVE_TRACK_MEMORY, select);
-                        break;
-                    case 8:
-                        select = !Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false);
-                        Hawk.put(HawkConfig.LIVE_QUICK_EXIT, select);
-                        break;
-                    case 9:
-                        select = !Hawk.get(HawkConfig.LIVE_BOOT_START, false);
-                        Hawk.put(HawkConfig.LIVE_BOOT_START, select);
-                        break;
-                    case 10:
-                        select = !Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false);
-                        Hawk.put(HawkConfig.LIVE_HIDE_LOGO, select);
+                        dispSelect = !Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false);
+                        Hawk.put(HawkConfig.LIVE_HIDE_LOGO, dispSelect);
                         applyLiveDisplaySettings();
                         break;
-                    case 11:
-                        select = !Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false);
-                        Hawk.put(HawkConfig.LIVE_HIDE_NUMBER, select);
+                    case 3:
+                        dispSelect = !Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false);
+                        Hawk.put(HawkConfig.LIVE_HIDE_NUMBER, dispSelect);
                         applyLiveDisplaySettings();
                         if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
                         break;
-                    case 12: {
+                    case 4: {
                         int size = Hawk.get(HawkConfig.LIVE_TEXT_SIZE, 0) + 1;
                         if (size > 6) size = -6;
                         Hawk.put(HawkConfig.LIVE_TEXT_SIZE, size);
-                        liveSettingGroupList.get(7).getLiveSettingItems().get(12).setItemName("文字大小（" + (size > 0 ? "+" + size : "" + size) + "）");
+                        liveSettingGroupList.get(5).getLiveSettingItems().get(4).setItemName("文字大小（" + (size > 0 ? "+" + size : "" + size) + "）");
                         liveSettingItemAdapter.notifyDataSetChanged();
                         if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
                         break;
                     }
-                    case 14:
-                        select = !Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true);
-                        Hawk.put(HawkConfig.LIVE_LOCAL_VIDEO, select);
+                    case 5: {
+                        int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
+                        Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
+                        String[] styleNames = {"标准", "简洁", "详细"};
+                        liveSettingGroupList.get(5).getLiveSettingItems().get(5).setItemName("信息面板（" + styleNames[style] + "）");
+                        liveSettingItemAdapter.notifyDataSetChanged();
+                        applyLiveDisplaySettings();
                         break;
-                    case 15:
-                        select = !Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true);
-                        Hawk.put(HawkConfig.LIVE_LOCAL_MUSIC, select);
+                    }
+                }
+                liveSettingItemAdapter.selectItem(position, dispSelect, false);
+                break;
+            case 6://偏好设置
+                boolean prefSelect = false;
+                switch (position) {
+                    case 0:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false);
+                        Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, prefSelect);
                         break;
-                    case 16:
-                        select = !Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true);
-                        Hawk.put(HawkConfig.LIVE_AUDIO_WALLPAPER, select);
-                        if (!select && audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
+                    case 1:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true);
+                        Hawk.put(HawkConfig.LIVE_TIME_SHIFT, prefSelect);
                         break;
-                    case 18:
-                        toggleAiSubtitle();
-                        select = asrOn;
+                    case 2:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_RTSP_TCP, true);
+                        Hawk.put(HawkConfig.LIVE_RTSP_TCP, prefSelect);
                         break;
-                    case 19:
-                        select = !Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false);
-                        Hawk.put(HawkConfig.LIVE_AI_TRANSLATE, select);
+                    case 3:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false);
+                        Hawk.put(HawkConfig.LIVE_TRACK_MEMORY, prefSelect);
                         break;
-                    case 17: {
+                    case 4:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false);
+                        Hawk.put(HawkConfig.LIVE_QUICK_EXIT, prefSelect);
+                        break;
+                    case 5:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_BOOT_START, false);
+                        Hawk.put(HawkConfig.LIVE_BOOT_START, prefSelect);
+                        break;
+                }
+                liveSettingItemAdapter.selectItem(position, prefSelect, false);
+                break;
+            case 7://界面设置
+                boolean uiSelect = false;
+                switch (position) {
+                    case 0:
+                        uiSelect = !Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true);
+                        Hawk.put(HawkConfig.LIVE_LOCAL_VIDEO, uiSelect);
+                        break;
+                    case 1:
+                        uiSelect = !Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true);
+                        Hawk.put(HawkConfig.LIVE_LOCAL_MUSIC, uiSelect);
+                        break;
+                    case 2:
+                        uiSelect = !Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true);
+                        Hawk.put(HawkConfig.LIVE_AUDIO_WALLPAPER, uiSelect);
+                        if (!uiSelect && audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
+                        break;
+                    case 3: {
                         int ss = (Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0) + 1) % 3;
                         Hawk.put(HawkConfig.LIVE_SCREENSAVER, ss);
                         String[] ssNames = {"关", "动态", "静态"};
-                        liveSettingGroupList.get(7).getLiveSettingItems().get(17).setItemName("屏保（" + ssNames[ss] + "）");
+                        liveSettingGroupList.get(7).getLiveSettingItems().get(3).setItemName("屏保（" + ssNames[ss] + "）");
                         liveSettingItemAdapter.notifyDataSetChanged();
                         if (ss == 0) hideScreensaver();
                         resetScreensaverTimer();
                         break;
                     }
-                    case 13: {
-                        int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
-                        Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
-                        String[] styleNames = {"标准", "简洁", "详细"};
-                        liveSettingGroupList.get(7).getLiveSettingItems().get(13).setItemName("信息面板（" + styleNames[style] + "）");
-                        liveSettingItemAdapter.notifyDataSetChanged();
-                        applyLiveDisplaySettings();
+                }
+                liveSettingItemAdapter.selectItem(position, uiSelect, false);
+                break;
+            case 8://其他设置
+                switch (position) {
+                    case 0:
+                        toggleAiSubtitle();
+                        liveSettingItemAdapter.selectItem(position, asrOn, false);
+                        break;
+                    case 1: {
+                        boolean trSelect = !Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false);
+                        Hawk.put(HawkConfig.LIVE_AI_TRANSLATE, trSelect);
+                        liveSettingItemAdapter.selectItem(position, trSelect, false);
                         break;
                     }
-                }
-                liveSettingItemAdapter.selectItem(position, select, false);
-                break;
-            case 8:// 直播历史 takagen99 : Live History
-                switch (position) {
-                    case 0:
-                        // takagen99 : Added Live History list selection - 直播列表
-                        ArrayList<String> liveHistory = Hawk.get(HawkConfig.LIVE_HISTORY, new ArrayList<String>());
-                        if (liveHistory.isEmpty())
-                            return;
-                        String current = Hawk.get(HawkConfig.LIVE_URL, "");
-                        int idx = 0;
-                        if (liveHistory.contains(current))
-                            idx = liveHistory.indexOf(current);
-                        ApiHistoryDialog dialog = new ApiHistoryDialog(LivePlayActivity.this);
-                        dialog.setTip(getString(R.string.dia_history_live));
-                        dialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
-                            @Override
-                            public void click(String liveURL) {
-                                Hawk.put(HawkConfig.LIVE_URL, liveURL);
-                                liveChannelGroupList.clear();
-                                try {
-                                    liveURL = Base64.encodeToString(liveURL.getBytes("UTF-8"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP);
-                                    liveURL = "http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + liveURL;
-                                    loadProxyLives(liveURL);
-                                } catch (Throwable th) {
-                                    th.printStackTrace();
-                                }
-                                dialog.dismiss();
-                            }
-
-                            @Override
-                            public void del(String value, ArrayList<String> data) {
-                                Hawk.put(HawkConfig.LIVE_HISTORY, data);
-                            }
-                        }, liveHistory, idx);
-                        dialog.show();
-                        break;
-                    case 1:
-                        showEpgSubscribeDialog();
-                        break;
                     case 2:
-                        showChannelSearchDialog();
-                        break;
-                }
-                break;
-            case 9://录制
-                switch (position) {
-                    case 0:
                         startLiveRecord();
                         break;
-                    case 1:
+                    case 3:
                         stopLiveRecord();
                         break;
                 }
                 break;
-            case 10:// 应用设置：纯直播下从直播页进设置（接口配置、播放器设置都在里面）
+            case 9://更多管理
                 switch (position) {
                     case 0:
                         startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
                         break;
-                }
-                break;
-            case 11:// 退出直播 takagen99 : Added Exit Option
-                switch (position) {
-                    case 0:
+                    case 1:
                         finish();
                         break;
                 }
@@ -2342,30 +2300,34 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void initLiveSettingGroupList() {
-        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "画面比例", "播放解码", "音轨", "超时换源", "断线重连", "播放倍速", "偏好设置", "直播地址", "录制", "应用设置", "退出直播"));
+        // 按酷9的两级结构重组：线路选择 / 播放设置（比例+解码+超时+重连+倍速五段合一）/ 音轨选择 /
+        // 分类管理 / 订阅管理 / 显示设置 / 偏好设置 / 界面设置 / 其他设置 / 更多管理
+        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "播放设置", "音轨选择", "分类管理", "订阅管理", "显示设置", "偏好设置", "界面设置", "其他设置", "更多管理"));
         ArrayList<ArrayList<String>> itemsArrayList = new ArrayList<>();
         ArrayList<String> sourceItems = new ArrayList<>();
-        ArrayList<String> scaleItems = new ArrayList<>(Arrays.asList("默认", "16:9", "4:3", "填充", "原始", "裁剪", "电影"));
-        ArrayList<String> playerDecoderItems = new ArrayList<>(Arrays.asList("系统", "ijk硬解", "ijk软解", "exo硬解", "exo软解", "mpv硬解", "mpv软解", "自动"));
-        ArrayList<String> timeoutItems = new ArrayList<>(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
-        ArrayList<String> reconnectItems = new ArrayList<>(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
-        ArrayList<String> speedItems = new ArrayList<>(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
-        ArrayList<String> personalSettingItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "换台反转", "跨选分类", "关闭密码", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启", "隐藏台标", "隐藏频道号", "文字大小", "信息面板", "本地视频", "本地音乐", "音频壁纸", "屏保", "AI字幕", "字幕翻译"));
-        ArrayList<String> liveAdd = new ArrayList<>(Arrays.asList("列表历史", "EPG订阅", "频道搜索"));
-        ArrayList<String> appSetting = new ArrayList<>(Arrays.asList("打开设置"));
-        ArrayList<String> exitConfirm = new ArrayList<>(Arrays.asList("确定"));
+        ArrayList<String> playItems = new ArrayList<>();
+        playItems.addAll(Arrays.asList("默认", "16:9", "4:3", "填充", "原始", "裁剪", "电影"));
+        playItems.addAll(Arrays.asList("系统", "ijk硬解", "ijk软解", "exo硬解", "exo软解", "mpv硬解", "mpv软解", "自动"));
+        playItems.addAll(Arrays.asList("关", "5s", "10s", "15s", "20s", "25s", "30s"));
+        playItems.addAll(Arrays.asList("关", "1s", "3s", "5s", "10s", "20s"));
+        playItems.addAll(Arrays.asList("1.0", "1.25", "1.5", "2.0", "2.5", "3.0", "0.5"));
+        ArrayList<String> categoryItems = new ArrayList<>(Arrays.asList("跨选分类", "关闭密码"));
+        ArrayList<String> subscribeItems = new ArrayList<>(Arrays.asList("频道搜索", "列表订阅", "EPG订阅", "推送频道"));
+        ArrayList<String> displayItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "隐藏台标", "隐藏频道号", "文字大小", "信息面板"));
+        ArrayList<String> personalItems = new ArrayList<>(Arrays.asList("换台反转", "时移回看", "RTSP走TCP", "轨道记忆", "快速退出", "开机自启"));
+        ArrayList<String> uiItems = new ArrayList<>(Arrays.asList("本地视频", "本地音乐", "音频壁纸", "屏保"));
+        ArrayList<String> otherItems = new ArrayList<>(Arrays.asList("AI字幕", "字幕翻译", "开始录制", "停止录制"));
+        ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("应用设置", "退出直播"));
         itemsArrayList.add(sourceItems);
-        itemsArrayList.add(scaleItems);
-        itemsArrayList.add(playerDecoderItems);
+        itemsArrayList.add(playItems);
         itemsArrayList.add(new ArrayList<String>());
-        itemsArrayList.add(timeoutItems);
-        itemsArrayList.add(reconnectItems);
-        itemsArrayList.add(speedItems);
-        itemsArrayList.add(personalSettingItems);
-        itemsArrayList.add(liveAdd);
-        itemsArrayList.add(new ArrayList<>(Arrays.asList("开始录制", "停止录制")));
-        itemsArrayList.add(appSetting);
-        itemsArrayList.add(exitConfirm);
+        itemsArrayList.add(categoryItems);
+        itemsArrayList.add(subscribeItems);
+        itemsArrayList.add(displayItems);
+        itemsArrayList.add(personalItems);
+        itemsArrayList.add(uiItems);
+        itemsArrayList.add(otherItems);
+        itemsArrayList.add(manageItems);
 
         liveSettingGroupList.clear();
         for (int i = 0; i < groupNames.size(); i++) {
@@ -2382,32 +2344,144 @@ public class LivePlayActivity extends BaseActivity {
             liveSettingGroup.setLiveSettingItems(liveSettingItemList);
             liveSettingGroupList.add(liveSettingGroup);
         }
-        liveSettingGroupList.get(4).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2)).setItemSelected(true);
-        liveSettingGroupList.get(5).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_RECONNECT, 0)).setItemSelected(true);
-        liveSettingGroupList.get(6).getLiveSettingItems().get(Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0)).setItemSelected(true);
-        liveSettingGroupList.get(7).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(6).setItemSelected(Hawk.get(HawkConfig.LIVE_RTSP_TCP, true));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(7).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(8).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(9).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(10).setItemSelected(Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(11).setItemSelected(Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false));
+        // 播放设置各段初始选中（段内偏移：比例 0 / 解码 7 / 超时 15 / 重连 22 / 倍速 28；解码段打开该组时还会按当前频道配置再同步）
+        int initScale = Hawk.get(HawkConfig.PLAY_SCALE, 0);
+        if (initScale >= 0 && initScale < 7)
+            liveSettingGroupList.get(1).getLiveSettingItems().get(initScale).setItemSelected(true);
+        int initTimeout = Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2);
+        if (initTimeout >= 0 && initTimeout < 7)
+            liveSettingGroupList.get(1).getLiveSettingItems().get(15 + initTimeout).setItemSelected(true);
+        int initReconnect = Hawk.get(HawkConfig.LIVE_RECONNECT, 0);
+        if (initReconnect >= 0 && initReconnect < 6)
+            liveSettingGroupList.get(1).getLiveSettingItems().get(22 + initReconnect).setItemSelected(true);
+        int initSpeed = Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0);
+        if (initSpeed >= 0 && initSpeed < 7)
+            liveSettingGroupList.get(1).getLiveSettingItems().get(28 + initSpeed).setItemSelected(true);
+        // 分类管理
+        liveSettingGroupList.get(3).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
+        liveSettingGroupList.get(3).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SKIP_PASSWORD, false));
+        // 显示设置
+        liveSettingGroupList.get(5).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
+        liveSettingGroupList.get(5).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
+        liveSettingGroupList.get(5).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false));
+        liveSettingGroupList.get(5).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false));
         int initTextSize = Hawk.get(HawkConfig.LIVE_TEXT_SIZE, 0);
-        liveSettingGroupList.get(7).getLiveSettingItems().get(12).setItemName("文字大小（" + (initTextSize > 0 ? "+" + initTextSize : "" + initTextSize) + "）");
+        liveSettingGroupList.get(5).getLiveSettingItems().get(4).setItemName("文字大小（" + (initTextSize > 0 ? "+" + initTextSize : "" + initTextSize) + "）");
         String[] initStyleNames = {"标准", "简洁", "详细"};
-        liveSettingGroupList.get(7).getLiveSettingItems().get(13).setItemName("信息面板（" + initStyleNames[Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0)] + "）");
-        liveSettingGroupList.get(7).getLiveSettingItems().get(14).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(15).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(16).setItemSelected(Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true));
+        liveSettingGroupList.get(5).getLiveSettingItems().get(5).setItemName("信息面板（" + initStyleNames[Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0)] + "）");
+        // 偏好设置
+        liveSettingGroupList.get(6).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_RTSP_TCP, true));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
+        // 界面设置
+        liveSettingGroupList.get(7).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_AUDIO_WALLPAPER, true));
         String[] initSsNames = {"关", "动态", "静态"};
-        liveSettingGroupList.get(7).getLiveSettingItems().get(17).setItemName("屏保（" + initSsNames[Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0)] + "）");
-        liveSettingGroupList.get(7).getLiveSettingItems().get(18).setItemSelected(Hawk.get(HawkConfig.LIVE_AI_SUBTITLE, false));
-        liveSettingGroupList.get(7).getLiveSettingItems().get(19).setItemSelected(Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false));
+        liveSettingGroupList.get(7).getLiveSettingItems().get(3).setItemName("屏保（" + initSsNames[Hawk.get(HawkConfig.LIVE_SCREENSAVER, 0)] + "）");
+        // 其他设置
+        liveSettingGroupList.get(8).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_AI_SUBTITLE, false));
+        liveSettingGroupList.get(8).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_AI_TRANSLATE, false));
+    }
+
+    // 播放设置是合并组（比例/解码/超时/重连/倍速五段）：打开该组时按当前配置把每段选中态同步一遍
+    private void syncPlaySettingSelections() {
+        try {
+            java.util.List<LiveSettingItem> items = liveSettingGroupList.get(1).getLiveSettingItems();
+            setPlaySectionSelected(items, 0, 7, livePlayerManager.getLivePlayerScale());
+            setPlaySectionSelected(items, 7, 15, 7 + livePlayerManager.getLivePlayerType());
+            setPlaySectionSelected(items, 15, 22, 15 + Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 2));
+            setPlaySectionSelected(items, 22, 28, 22 + Hawk.get(HawkConfig.LIVE_RECONNECT, 0));
+            setPlaySectionSelected(items, 28, 35, 28 + Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0));
+            liveSettingItemAdapter.notifyDataSetChanged();
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+    }
+
+    private void setPlaySectionSelected(java.util.List<LiveSettingItem> items, int start, int end, int selected) {
+        for (int i = start; i < end && i < items.size(); i++)
+            items.get(i).setItemSelected(i == selected);
+    }
+
+    // 播放设置合并组内点击：只更新所在段的选中态
+    private void selectPlaySettingItem(int position) {
+        int start, end;
+        if (position < 7) { start = 0; end = 7; }
+        else if (position < 15) { start = 7; end = 15; }
+        else if (position < 22) { start = 15; end = 22; }
+        else if (position < 28) { start = 22; end = 28; }
+        else { start = 28; end = 35; }
+        java.util.List<LiveSettingItem> items = liveSettingItemAdapter.getData();
+        for (int i = start; i < end && i < items.size(); i++)
+            items.get(i).setItemSelected(i == position);
+        liveSettingItemAdapter.notifyDataSetChanged();
+    }
+
+    // 订阅管理：直播列表订阅（历史切换，同原「列表历史」）
+    private void showLiveSubscribeDialog() {
+        ArrayList<String> liveHistory = Hawk.get(HawkConfig.LIVE_HISTORY, new ArrayList<String>());
+        if (liveHistory.isEmpty()) {
+            Toast.makeText(mContext, "暂无订阅历史，请先在应用设置里添加直播地址", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String current = Hawk.get(HawkConfig.LIVE_URL, "");
+        int idx = 0;
+        if (liveHistory.contains(current))
+            idx = liveHistory.indexOf(current);
+        final ApiHistoryDialog dialog = new ApiHistoryDialog(LivePlayActivity.this);
+        dialog.setTip(getString(R.string.dia_history_live));
+        dialog.setAdapter(new ApiHistoryDialogAdapter.SelectDialogInterface() {
+            @Override
+            public void click(String liveURL) {
+                Hawk.put(HawkConfig.LIVE_URL, liveURL);
+                liveChannelGroupList.clear();
+                try {
+                    liveURL = Base64.encodeToString(liveURL.getBytes("UTF-8"), Base64.DEFAULT | Base64.URL_SAFE | Base64.NO_WRAP);
+                    liveURL = "http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + liveURL;
+                    loadProxyLives(liveURL);
+                } catch (Throwable th) {
+                    th.printStackTrace();
+                }
+                dialog.dismiss();
+            }
+
+            @Override
+            public void del(String value, ArrayList<String> data) {
+                Hawk.put(HawkConfig.LIVE_HISTORY, data);
+            }
+        }, liveHistory, idx);
+        dialog.show();
+    }
+
+    // 订阅管理：推送频道（显示本机推送地址，同一局域网浏览器打开后可推送播放地址）
+    private void showPushAddressDialog() {
+        String ip = "";
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> nis = java.net.NetworkInterface.getNetworkInterfaces();
+            while (nis.hasMoreElements() && ip.isEmpty()) {
+                java.util.Enumeration<java.net.InetAddress> addrs = nis.nextElement().getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress addr = addrs.nextElement();
+                    if (!addr.isLoopbackAddress() && addr instanceof java.net.Inet4Address) {
+                        ip = addr.getHostAddress();
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        String text = ip.isEmpty()
+                ? "未取得局域网 IP，请确认设备已连接网络"
+                : "在同一局域网的浏览器打开：\nhttp://" + ip + ":9978\n即可推送播放地址到本机";
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("推送频道")
+                .setMessage(text)
+                .setPositiveButton("知道了", null)
+                .show();
     }
 
     private void showEpgSubscribeDialog() {
@@ -2710,7 +2784,7 @@ public class LivePlayActivity extends BaseActivity {
 
     private void syncAiPrefItems() {
         try {
-            liveSettingGroupList.get(7).getLiveSettingItems().get(18).setItemSelected(asrOn);
+            liveSettingGroupList.get(8).getLiveSettingItems().get(0).setItemSelected(asrOn);
             liveSettingItemAdapter.notifyDataSetChanged();
         } catch (Throwable th) {
         }
@@ -2834,7 +2908,7 @@ public class LivePlayActivity extends BaseActivity {
             }
         }
         if (liveSettingGroupList.size() > 3)
-            liveSettingGroupList.get(3).setLiveSettingItems(liveSettingItemList);
+            liveSettingGroupList.get(2).setLiveSettingItems(liveSettingItemList);
     }
 
     private void applyAudioTrack(TrackInfoBean bean) {
