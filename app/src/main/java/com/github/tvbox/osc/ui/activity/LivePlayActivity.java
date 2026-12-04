@@ -2897,76 +2897,74 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private void showIjkSettings() {
-        String codec = Hawk.get(HawkConfig.IJK_CODEC, "软解码");
-        boolean cache = Hawk.get(HawkConfig.IJK_CACHE_PLAY, false);
-        new LiveOptionDialog(this, "IJK设置", new String[]{
-                "解码方式（" + codec + "）",
-                "磁盘缓存（" + (cache ? "开" : "关") + "）"}, -1, new LiveOptionDialog.OnSelectListener() {
+        int codecIdx = "硬解码".equals(Hawk.get(HawkConfig.IJK_CODEC, "软解码")) ? 0 : 1;
+        int cacheIdx = Hawk.get(HawkConfig.IJK_CACHE_PLAY, false) ? 1 : 0;
+        java.util.List<com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field> fields = new java.util.ArrayList<>();
+        fields.add(new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field("解码方式", new String[]{"硬解码", "软解码"}, codecIdx, 1));
+        fields.add(new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field("磁盘缓存", new String[]{"关", "开"}, cacheIdx, 0));
+        new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog(this, "IJK设置", fields, new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.OnSaveListener() {
             @Override
-            public void onSelect(int index) {
-                if (index == 0) {
-                    new LiveOptionDialog(LivePlayActivity.this, "IJK解码方式", new String[]{"硬解码", "软解码"},
-                            "硬解码".equals(Hawk.get(HawkConfig.IJK_CODEC, "软解码")) ? 0 : 1, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.IJK_CODEC, value == 0 ? "硬解码" : "软解码");
-                            Toast.makeText(mContext, "IJK 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else {
-                    new LiveOptionDialog(LivePlayActivity.this, "IJK磁盘缓存", new String[]{"关闭", "开启"},
-                            Hawk.get(HawkConfig.IJK_CACHE_PLAY, false) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.IJK_CACHE_PLAY, value == 1);
-                            Toast.makeText(mContext, "IJK 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                }
+            public void onSaved(int[] indices) {
+                Hawk.put(HawkConfig.IJK_CODEC, indices[0] == 0 ? "硬解码" : "软解码");
+                Hawk.put(HawkConfig.IJK_CACHE_PLAY, indices[1] == 1);
+                applyIjkSettingsNow(indices[0] == 0);
             }
         }).show();
     }
 
+    // IJK 设置保存后立即生效：当前引擎是 IJK 且有频道时，同步本频道解码方式并重播（磁盘缓存等构造参数随重建生效）
+    private void applyIjkSettingsNow(boolean hard) {
+        if (currentLiveChannelItem == null) {
+            Toast.makeText(mContext, "IJK 设置已保存", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int typeIdx = livePlayerManager.getLivePlayerType();
+        if (typeIdx != 1 && typeIdx != 2) {
+            Toast.makeText(mContext, "IJK 设置已保存，下次使用 IJK 时生效", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        livePlayerManager.changeLivePlayerType(mVideoView, hard ? 1 : 2, currentLiveChannelItem.getChannelName());
+        replayChannel();
+        Toast.makeText(mContext, "IJK 设置已生效", Toast.LENGTH_SHORT).show();
+    }
+
     private void showExoSettings() {
-        String decode = Hawk.get(HawkConfig.EXO_DECODE, "硬解码");
         final String[] renderers = getResources().getStringArray(R.array.media_content_ExoPlayer_renderer);
         final String[] rendererModes = getResources().getStringArray(R.array.media_content_ExoPlayer_renderer_mode);
-        new LiveOptionDialog(this, "EXO设置", new String[]{
-                "解码方式（" + decode + "）",
-                "渲染器（" + renderers[clampIdx(HawkUtils.getExoRenderer(), renderers.length)] + "）",
-                "扩展模式（" + rendererModes[clampIdx(HawkUtils.getExoRendererMode(), rendererModes.length)] + "）"}, -1, new LiveOptionDialog.OnSelectListener() {
+        int decodeIdx = "软解码".equals(Hawk.get(HawkConfig.EXO_DECODE, "硬解码")) ? 1 : 0;
+        java.util.List<com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field> fields = new java.util.ArrayList<>();
+        fields.add(new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field("解码方式", new String[]{"硬解码", "软解码"}, decodeIdx, 0));
+        fields.add(new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field("渲染器", renderers, clampIdx(HawkUtils.getExoRenderer(), renderers.length), 0));
+        fields.add(new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.Field("扩展模式", rendererModes, clampIdx(HawkUtils.getExoRendererMode(), rendererModes.length), 0));
+        new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog(this, "EXO设置", fields, new com.github.tvbox.osc.ui.dialog.LiveGridSettingsDialog.OnSaveListener() {
             @Override
-            public void onSelect(int index) {
-                if (index == 0) {
-                    new LiveOptionDialog(LivePlayActivity.this, "EXO解码方式", new String[]{"硬解码", "软解码"},
-                            "硬解码".equals(Hawk.get(HawkConfig.EXO_DECODE, "硬解码")) ? 0 : 1, new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.EXO_DECODE, value == 0 ? "硬解码" : "软解码");
-                            Toast.makeText(mContext, "EXO 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else if (index == 1) {
-                    new LiveOptionDialog(LivePlayActivity.this, "EXO渲染器", renderers,
-                            HawkUtils.getExoRenderer(), new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.EXO_RENDERER, value);
-                            Toast.makeText(mContext, "EXO 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                } else {
-                    new LiveOptionDialog(LivePlayActivity.this, "EXO扩展模式", rendererModes,
-                            HawkUtils.getExoRendererMode(), new LiveOptionDialog.OnSelectListener() {
-                        @Override
-                        public void onSelect(int value) {
-                            Hawk.put(HawkConfig.EXO_RENDERER_MODE, value);
-                            Toast.makeText(mContext, "EXO 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
-                        }
-                    }).show();
-                }
+            public void onSaved(int[] indices) {
+                Hawk.put(HawkConfig.EXO_DECODE, indices[0] == 0 ? "硬解码" : "软解码");
+                Hawk.put(HawkConfig.EXO_RENDERER, indices[1]);
+                Hawk.put(HawkConfig.EXO_RENDERER_MODE, indices[2]);
+                applyExoSettingsNow(indices[0] == 0);
             }
         }).show();
+    }
+
+    // EXO 设置保存后立即生效：当前引擎是 EXO 时同步本频道解码方式并重播；自动档保留自动、只重建工厂后重播
+    private void applyExoSettingsNow(boolean hard) {
+        if (currentLiveChannelItem == null) {
+            Toast.makeText(mContext, "EXO 设置已保存", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int typeIdx = livePlayerManager.getLivePlayerType();
+        if (typeIdx == 3 || typeIdx == 4) {
+            livePlayerManager.changeLivePlayerType(mVideoView, hard ? 3 : 4, currentLiveChannelItem.getChannelName());
+            replayChannel();
+            Toast.makeText(mContext, "EXO 设置已生效", Toast.LENGTH_SHORT).show();
+        } else if (typeIdx == 7) {
+            livePlayerManager.refreshPlayer(mVideoView);
+            replayChannel();
+            Toast.makeText(mContext, "EXO 设置已生效", Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(mContext, "EXO 设置已保存，下次使用 EXO 时生效", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showMpvSettings() {

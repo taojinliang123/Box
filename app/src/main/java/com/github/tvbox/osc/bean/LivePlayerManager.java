@@ -106,6 +106,11 @@ public class LivePlayerManager {
         return 0;
     }
 
+    // 强制按当前配置重建播放器工厂：全局解码参数（构造时读取型）变更后，配合重播立即生效
+    public void refreshPlayer(VideoView videoView) {
+        if (currentPlayerConfig != null) PlayerHelper.updateCfg(videoView, currentPlayerConfig);
+    }
+
     public void changeLivePlayerType(VideoView videoView, int playerType, String channelName) {
         JSONObject playerConfig = currentPlayerConfig;
         try {
