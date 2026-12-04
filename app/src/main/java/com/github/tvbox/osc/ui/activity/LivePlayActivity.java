@@ -220,6 +220,8 @@ public class LivePlayActivity extends BaseActivity {
     private boolean isSHIYI = false;
     private long shiyiStartMs = 0; // 当前时移窗口起止（epoch 毫秒），供 SeekTo 回放与结束续播用
     private long shiyiEndMs = 0;
+    private int lastShiyiPos = -1; // 时移边缘看门狗：上次采样位置
+    private int shiyiStuckCount = 0; // 时移边缘看门狗：贴近结尾且位置不动的连续次数
     private static String shiyi_time;//时移时间
     // 断线重连：档位下标 -> 延迟毫秒（0=关）
     private static final long[] LIVE_RECONNECT_DELAYS = {0, 1000, 3000, 5000, 10000, 20000};
@@ -958,6 +960,92 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
+    // 时移播完的统一处理（COMPLETED 与边缘看门狗共用）：按「时移设置」播下一个节目或返回直播
+    private void handleTimeshiftEnded() {
+        if (Hawk.get(HawkConfig.LIVE_SHIFT_END_MODE, 0) == 1) {
+            isSHIYI = false;
+            shiyiStartMs = 0;
+            shiyiEndMs = 0;
+            replayChannel();
+        } else {
+            playNextTimeshiftProgram();
+        }
+    }
+
+    // 播下一个节目：从已缓存的 EPG 里找本频道当前窗口结束后的第一个节目，拼它的 playseek 窗口续播；找不到则顺延窗口到当前时刻
+    private void playNextTimeshiftProgram() {
+        try {
+            if (currentLiveChannelItem != null && shiyiEndMs > 0) {
+                String channelName = currentLiveChannelItem.getChannelName();
+                Epginfo next = null;
+                for (Object keyObj : hsEpg.keySet()) {
+                    if (!String.valueOf(keyObj).startsWith(channelName + "_")) continue;
+                    Object value = hsEpg.get(keyObj);
+                    if (!(value instanceof ArrayList)) continue;
+                    for (Object itemObj : (ArrayList) value) {
+                        if (!(itemObj instanceof Epginfo)) continue;
+                        Epginfo epg = (Epginfo) itemObj;
+                        if (epg.startdateTime == null || epg.enddateTime == null || epg.originStart == null || epg.originEnd == null)
+                            continue;
+                        if (epg.startdateTime.getTime() >= shiyiEndMs - 1000
+                                && (next == null || epg.startdateTime.getTime() < next.startdateTime.getTime())) {
+                            next = epg;
+                        }
+                    }
+                }
+                if (next != null) {
+                    SimpleDateFormat dayFormat = new SimpleDateFormat("yyyyMMdd");
+                    dayFormat.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+                    String startText = dayFormat.format(next.startdateTime) + next.originStart.replace(":", "") + "30";
+                    String endText = dayFormat.format(next.enddateTime) + next.originEnd.replace(":", "") + "30";
+                    shiyi_time = startText + "-" + endText;
+                    shiyiStartMs = parseShiyiTime(startText);
+                    shiyiEndMs = parseShiyiTime(endText);
+                    isSHIYI = true;
+                    mVideoView.release();
+                    mVideoView.setUrl(currentLiveChannelItem.getUrl() + "?playseek=" + shiyi_time, setPlayHeaders(currentLiveChannelItem.getUrl()));
+                    mVideoView.start();
+                    return;
+                }
+            }
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+        continueTimeshift();
+    }
+
+    // 时移边缘看门狗：每 3 秒采样，贴近窗口结尾（10 秒内）且位置连续 3 次不动（约 9 秒），视同播完走结束行为
+    private final Runnable mShiyiEdgeWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (!isSHIYI || mVideoView == null) return;
+            try {
+                int duration = mVideoView.getDuration();
+                int position = mVideoView.getCurrentPosition();
+                if (duration > 0 && position > 0 && duration - position <= 10_000) {
+                    if (position == lastShiyiPos) {
+                        shiyiStuckCount++;
+                        if (shiyiStuckCount >= 3) {
+                            shiyiStuckCount = 0;
+                            lastShiyiPos = -1;
+                            handleTimeshiftEnded();
+                            if (isSHIYI) mHandler.postDelayed(this, 3000);
+                            return;
+                        }
+                    } else {
+                        shiyiStuckCount = 0;
+                    }
+                } else {
+                    shiyiStuckCount = 0;
+                }
+                lastShiyiPos = position;
+            } catch (Throwable th) {
+                th.printStackTrace();
+            }
+            mHandler.postDelayed(this, 3000);
+        }
+    };
+
     //显示底部EPG
     private void showBottomEpg() {
         if (isSHIYI)
@@ -1312,6 +1400,11 @@ public class LivePlayActivity extends BaseActivity {
                         }
                         // 轨道记忆：恢复这个频道上次选的音轨
                         restoreAudioTrackMemory();
+                        // 时移边缘看门狗武装：窗口播到头若没等到 COMPLETED（无 ENDLIST 的回看列表会被当直播卡在边缘），由它接管结束行为
+                        mHandler.removeCallbacks(mShiyiEdgeWatchdog);
+                        lastShiyiPos = -1;
+                        shiyiStuckCount = 0;
+                        if (isSHIYI) mHandler.postDelayed(mShiyiEdgeWatchdog, 3000);
                         // 音频壁纸：起播后仍无画面尺寸（纯音频流）则显示壁纸代替黑屏
                         mHandler.postDelayed(new Runnable() {
                             @Override
@@ -1357,16 +1450,9 @@ public class LivePlayActivity extends BaseActivity {
                     case VideoView.STATE_PLAYBACK_COMPLETED:
                         mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
                         mHandler.removeCallbacks(mConnectTimeoutReplayRun);
-                        // 时移放完（仅 COMPLETED，错误仍走下面的自愈链）：按「时移设置」续播或返回直播
+                        // 时移放完（仅 COMPLETED，错误仍走下面的自愈链）：按「时移设置」播下一个节目或返回直播
                         if (playState == VideoView.STATE_PLAYBACK_COMPLETED && isSHIYI) {
-                            if (Hawk.get(HawkConfig.LIVE_SHIFT_END_MODE, 0) == 1) {
-                                isSHIYI = false;
-                                shiyiStartMs = 0;
-                                shiyiEndMs = 0;
-                                replayChannel();
-                            } else {
-                                continueTimeshift();
-                            }
+                            handleTimeshiftEnded();
                             break;
                         }
                         // 自动解码：硬解出错先切软解原频道重试，不直接换源
@@ -2468,7 +2554,7 @@ public class LivePlayActivity extends BaseActivity {
             items.get(4).setItemName("播放倍速（" + speedNames[clampIdx(Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0), 7)] + "）");
             items.get(5).setItemName("渲染类型（" + (livePlayerManager.getLiveRenderType() == 1 ? "SurfaceView" : "TextureView") + "）");
             items.get(6).setItemName("RTSP通道（" + (Hawk.get(HawkConfig.LIVE_RTSP_TCP, true) ? "TCP" : "UDP") + "）");
-            items.get(7).setItemName("时移设置（" + (Hawk.get(HawkConfig.LIVE_SHIFT_END_MODE, 0) == 1 ? "返回直播" : "续播") + "）");
+            items.get(7).setItemName("时移设置（" + (Hawk.get(HawkConfig.LIVE_SHIFT_END_MODE, 0) == 1 ? "返回直播" : "下一个节目") + "）");
             items.get(8).setItemName("回放设置（" + (Hawk.get(HawkConfig.LIVE_PLAYBACK_TYPE, 0) == 1 ? "SeekTo" : "重载") + "）");
             liveSettingItemAdapter.notifyDataSetChanged();
         } catch (Throwable th) {
@@ -2522,7 +2608,7 @@ public class LivePlayActivity extends BaseActivity {
                 break;
             case 7:
                 title = "时移设置";
-                options = new String[]{"时移结束续播", "结束返回直播"};
+                options = new String[]{"播放下一个节目", "结束返回直播"};
                 current = Hawk.get(HawkConfig.LIVE_SHIFT_END_MODE, 0);
                 break;
             default:
