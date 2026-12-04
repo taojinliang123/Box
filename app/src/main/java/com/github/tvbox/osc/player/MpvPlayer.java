@@ -77,9 +77,11 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         MPVLib.INSTANCE.setOptionString("swapchain-depth", "2");
         // 关 youtube-dl 钩子探测：直播地址不需要，省每次起播的无谓探测
         MPVLib.INSTANCE.setOptionString("ytdl", "no");
-        // 硬解默认直通 mediacodec（零拷贝，弱机省一整帧拷贝）；直通在本机加载失败时自动回退拷贝模式（见 END_FILE 处理）
+        // 硬解默认回到拷贝 mediacodec-copy（mpv-android 官方默认，兼容性最好）：
+        // 直通 mediacodec 在部分机型上与 vo=gpu 配合会黑屏/假加载且不报 END_FILE，自动回退覆盖不到，已翻车一次；
+        // 直通保留为设置项，想省电的用户可手动开，开后加载失败仍有回退兜底
         // 「解码配置」里存了 MPV_HWDEC 时以它为准；解码方式选了软解时以软解为准
-        mHwdecMode = mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
+        mHwdecMode = mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec-copy");
         MPVLib.INSTANCE.setOptionString("hwdec", mHwdecMode);
         // 软解极限省力（用户拍板：除 HDR 特性外其余尽量压性能）：环路滤波全跳 + lavc 快速模式
         // （不另设 vd-lavc-skipframe 无条件跳帧——framedrop=decoder+vo 已是自适应丢帧，跟不上才丢）

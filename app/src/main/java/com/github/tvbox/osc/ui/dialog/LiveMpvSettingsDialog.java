@@ -46,7 +46,7 @@ public class LiveMpvSettingsDialog extends BaseDialog {
     }
 
     private void loadFromHawk() {
-        mHwdec = Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec");
+        mHwdec = Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec-copy");
         mVo = Hawk.get(HawkConfig.MPV_VO, "gpu");
         mGpuApi = Hawk.get(HawkConfig.MPV_GPU_API, "opengl");
         mDeinterlace = Hawk.get(HawkConfig.MPV_DEINTERLACE, false);
@@ -149,7 +149,7 @@ public class LiveMpvSettingsDialog extends BaseDialog {
         findViewById(R.id.cellReset).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                mHwdec = "mediacodec";
+                mHwdec = "mediacodec-copy";
                 mVo = "gpu";
                 mGpuApi = "opengl";
                 mDeinterlace = false;
