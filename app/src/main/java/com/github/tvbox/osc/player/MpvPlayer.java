@@ -42,6 +42,10 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     private final boolean mSoftDecode;
     private String mHwdecMode;
     private boolean mHwdecRetried;
+    // 播放意图：prepareAsync 先置 pause 防抢跑，FILE_LOADED 后按此标志自行取消暂停
+    // （dkplayer 的 VideoView 对自定义播放器在 prepared 后不会再调 start()，EXO/IJK 靠内部自动播，
+    // 本类若不自理就会永远停在 pause=true——日志实证：全程只有 pause=true、没有 pause=false）
+    private boolean mWantPlay = true;
 
     public MpvPlayer(Context context) {
         this(context, false);
@@ -213,6 +217,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     @Override
     public void start() {
         if (!mCreated) return;
+        mWantPlay = true;
         try {
             MPVLib.INSTANCE.setPropertyBoolean("pause", false);
         } catch (Exception ignored) {
@@ -222,6 +227,7 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
     @Override
     public void pause() {
         if (!mCreated) return;
+        mWantPlay = false;
         try {
             MPVLib.INSTANCE.setPropertyBoolean("pause", true);
         } catch (Exception ignored) {
@@ -476,6 +482,13 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
                 }
                 if (mVideoWidth > 0 && mVideoHeight > 0) {
                     mPlayerEventListener.onVideoSizeChanged(mVideoWidth, mVideoHeight);
+                }
+                // prepared 后自行取消暂停（除非用户已明确暂停）：见 mWantPlay 注释
+                if (mWantPlay) {
+                    try {
+                        MPVLib.INSTANCE.setPropertyBoolean("pause", false);
+                    } catch (Exception ignored) {
+                    }
                 }
             });
         } else if (eventId == MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG) {
