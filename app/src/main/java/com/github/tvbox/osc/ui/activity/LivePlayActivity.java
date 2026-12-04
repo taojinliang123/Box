@@ -220,6 +220,8 @@ public class LivePlayActivity extends BaseActivity {
     private boolean isSHIYI = false;
     private long shiyiStartMs = 0; // 当前时移窗口起止（epoch 毫秒），供 SeekTo 回放与结束续播用
     private long shiyiEndMs = 0;
+    private long lastLiveCompleteMs = 0; // 直播定长窗口播完的直接重拉防循环
+    private int liveCompleteInRow = 0;
     private int lastShiyiPos = -1; // 时移边缘看门狗：上次采样位置
     private int shiyiStuckCount = 0; // 时移边缘看门狗：贴近结尾且位置不动的连续次数
     private static String shiyi_time;//时移时间
@@ -918,6 +920,15 @@ public class LivePlayActivity extends BaseActivity {
             if (mVideoView != null & !mIsDragging) {
                 int currentPosition = (int) mVideoView.getCurrentPosition();
                 mCurrentTime.setText(stringForTimeVod(currentPosition));
+                // 时移（直播拖动回看）时窗口随真实时间增长/滑动：max 只在 PREPARED 定过一次会冻住，
+                // 每秒同步一次，进度条 100% 点始终对应当前直播边缘（回看定长窗口 duration 不变，无副作用）
+                if (isVOD) {
+                    int durationNow = (int) mVideoView.getDuration();
+                    if (durationNow > 0 && durationNow != mSeekBar.getMax()) {
+                        mSeekBar.setMax(durationNow);
+                        mTotalTime.setText(stringForTimeVod(durationNow));
+                    }
+                }
                 mSeekBar.setProgress(currentPosition);
             }
         }
@@ -1454,6 +1465,16 @@ public class LivePlayActivity extends BaseActivity {
                         if (playState == VideoView.STATE_PLAYBACK_COMPLETED && isSHIYI) {
                             handleTimeshiftEnded();
                             break;
+                        }
+                        // 直播（含进度条拖动时移）遇到定长窗口播到头：不是错误，直接重拉本频道回直播边缘，不走重连/换源；连续秒完才交回自愈链防死循环
+                        if (playState == VideoView.STATE_PLAYBACK_COMPLETED && !isSHIYI) {
+                            long nowMs = System.currentTimeMillis();
+                            liveCompleteInRow = (nowMs - lastLiveCompleteMs < 5000) ? liveCompleteInRow + 1 : 0;
+                            lastLiveCompleteMs = nowMs;
+                            if (liveCompleteInRow < 2) {
+                                replayChannel();
+                                break;
+                            }
                         }
                         // 自动解码：硬解出错先切软解原频道重试，不直接换源
                         if (livePlayerManager.tryAutoDecodeFallback(mVideoView)) {
