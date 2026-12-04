@@ -100,8 +100,8 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         if (mpvCacheMb > 0) {
             MPVLib.INSTANCE.setOptionString("cache", "yes");
             MPVLib.INSTANCE.setOptionString("demuxer-max-bytes", mpvCacheMb + "MiB");
-            // 回看缓存只留前向的 1/4，低内存设备防缓存吃满 RAM
-            MPVLib.INSTANCE.setOptionString("demuxer-max-back-bytes", Math.max(1, mpvCacheMb / 4) + "MiB");
+            // 注意：不设 demuxer-max-back-bytes——曾压到前向 1/4，直播 HLS 下缓存窗口修剪会波及当前
+            // 播放位置附近的数据，paused-for-cache 恢复条件迟迟满足不了，表现为冻帧+无声的假暂停，已撤
         } else {
             MPVLib.INSTANCE.setOptionString("cache", "no");
         }
