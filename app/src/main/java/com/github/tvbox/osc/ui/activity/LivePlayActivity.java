@@ -444,8 +444,15 @@ public class LivePlayActivity extends BaseActivity {
             mHandler.post(mHideChannelInfoRun);
         } else if (isSHIYI || isTimeshiftBehind()) {
             // 时移/回看状态下按返回：先回直播，不退出（面板打开时仍先关面板）
+            mExitTime = 0;
             returnToLive();
         } else {
+            // 直播状态：2 秒内连按两次返回才退出（偏好里开了快速退出则一次退出）；第一次只提示，不提前清理（原先第一次按就摘了时钟/进度刷新，还没退出界面就冻住）
+            if (!Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false) && System.currentTimeMillis() - mExitTime >= 2000) {
+                mExitTime = System.currentTimeMillis();
+                Toast.makeText(mContext, getString(R.string.hm_exit_live), Toast.LENGTH_SHORT).show();
+                return;
+            }
             mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
             mHandler.removeCallbacks(mUpdateNetSpeedRun);
             mHandler.removeCallbacks(mUpdateTimeRun);
@@ -472,16 +479,7 @@ public class LivePlayActivity extends BaseActivity {
             return;
         }
         if (exitImageView != null) exitImageView.setVisibility(View.GONE);
-        if (Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false)) {
-            super.onBackPressed();
-            return;
-        }
-        if (System.currentTimeMillis() - mExitTime < 2000) {
-            super.onBackPressed();
-        } else {
-            mExitTime = System.currentTimeMillis();
-            Toast.makeText(mContext, getString(R.string.hm_exit_live), Toast.LENGTH_SHORT).show();
-        }
+        super.onBackPressed();
     }
 
     private final Runnable mPlaySelectedChannel = new Runnable() {
