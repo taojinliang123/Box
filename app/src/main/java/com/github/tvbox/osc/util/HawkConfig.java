@@ -35,6 +35,11 @@ public class HawkConfig {
     public static final String IJK_CODEC = "ijk_codec";
     public static final String EXO_DECODE = "exo_decode"; // 硬解码 / 软解码
     public static final String MPV_DECODE = "mpv_decode"; // 硬解码 / 软解码
+    public static final String MPV_HWDEC = "mpv_hwdec"; // MPV设置：硬解模式 mediacodec-copy / mediacodec / no
+    public static final String MPV_VO = "mpv_vo"; // MPV设置：渲染 gpu / gpu-next
+    public static final String MPV_GPU_API = "mpv_gpu_api"; // MPV设置：图形API opengl / vulkan
+    public static final String MPV_DEINTERLACE = "mpv_deinterlace"; // MPV设置：去隔行
+    public static final String MPV_CACHE_MB = "mpv_cache_mb"; // MPV设置：缓存大小 MB，0=关
     public static final String LIVE_RECONNECT = "live_reconnect"; // 断线重连档位 0关 1-5=1s/3s/5s/10s/20s
     public static final String LIVE_SPEED_INDEX = "live_speed_index"; // 直播倍速档位下标
     public static final String LIVE_TIME_SHIFT = "live_time_shift"; // 时移回看开关

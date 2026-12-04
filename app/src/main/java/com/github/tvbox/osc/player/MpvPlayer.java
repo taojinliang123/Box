@@ -57,12 +57,22 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
         // 与 mpv-android 官方 App 的默认取向一致：快速档 + 硬解拷贝 + gpu 输出
         MPVLib.INSTANCE.setOptionString("profile", "fast");
         MPVLib.INSTANCE.setOptionString("gpu-context", "android");
-        MPVLib.INSTANCE.setOptionString("hwdec", mSoftDecode ? "no" : "mediacodec-copy");
+        // 「解码配置」里的 MPV 详细参数（Hawk 存全局值）；解码方式选了软解时以软解为准
+        MPVLib.INSTANCE.setOptionString("hwdec", mSoftDecode ? "no" : Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec-copy"));
+        MPVLib.INSTANCE.setOptionString("vo", Hawk.get(HawkConfig.MPV_VO, "gpu"));
+        MPVLib.INSTANCE.setOptionString("gpu-api", Hawk.get(HawkConfig.MPV_GPU_API, "opengl"));
+        MPVLib.INSTANCE.setOptionString("deinterlace", Hawk.get(HawkConfig.MPV_DEINTERLACE, false) ? "yes" : "no");
         MPVLib.INSTANCE.setOptionString("rtsp-transport", Hawk.get(HawkConfig.LIVE_RTSP_TCP, true) ? "tcp" : "udp");
         MPVLib.INSTANCE.setOptionString("ao", "audiotrack");
         MPVLib.INSTANCE.setOptionString("sid", "no");
         MPVLib.INSTANCE.setOptionString("sub-auto", "no");
-        MPVLib.INSTANCE.setOptionString("cache", "yes");
+        int mpvCacheMb = Hawk.get(HawkConfig.MPV_CACHE_MB, 32);
+        if (mpvCacheMb > 0) {
+            MPVLib.INSTANCE.setOptionString("cache", "yes");
+            MPVLib.INSTANCE.setOptionString("demuxer-max-bytes", mpvCacheMb + "MiB");
+        } else {
+            MPVLib.INSTANCE.setOptionString("cache", "no");
+        }
         MPVLib.INSTANCE.init();
         // idle=yes：播完不退出核心，同一个播放器可反复 loadfile（上下集、换源）
         MPVLib.INSTANCE.setPropertyString("idle", "yes");

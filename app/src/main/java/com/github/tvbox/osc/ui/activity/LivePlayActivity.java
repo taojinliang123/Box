@@ -1989,9 +1989,12 @@ public class LivePlayActivity extends BaseActivity {
             case 9://更多管理
                 switch (position) {
                     case 0:
-                        startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+                        showDecodeConfigDialog();
                         break;
                     case 1:
+                        startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+                        break;
+                    case 2:
                         finish();
                         break;
                 }
@@ -2293,7 +2296,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> personalItems = new ArrayList<>(Arrays.asList("换台反转", "轨道记忆", "快速退出", "开机自启"));
         ArrayList<String> uiItems = new ArrayList<>(Arrays.asList("本地视频", "本地音乐", "音频壁纸", "屏保"));
         ArrayList<String> otherItems = new ArrayList<>(Arrays.asList("AI字幕", "字幕翻译", "开始录制", "停止录制"));
-        ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("应用设置", "退出直播"));
+        ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("解码配置", "应用设置", "退出直播"));
         itemsArrayList.add(sourceItems);
         itemsArrayList.add(playItems);
         itemsArrayList.add(new ArrayList<String>());
@@ -2520,6 +2523,163 @@ public class LivePlayActivity extends BaseActivity {
         hsEpg.clear();
         getEpg(new Date());
         Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
+    }
+
+    // 更多管理：解码配置（仿酷9：IJK / EXO / MPV 各一份详细参数，改完下次播放生效）
+    private void showDecodeConfigDialog() {
+        new LiveOptionDialog(this, "解码配置", new String[]{"IJK设置", "EXO设置", "MPV设置"}, -1, new LiveOptionDialog.OnSelectListener() {
+            @Override
+            public void onSelect(int index) {
+                if (index == 0) showIjkSettings();
+                else if (index == 1) showExoSettings();
+                else showMpvSettings();
+            }
+        }).show();
+    }
+
+    private void showIjkSettings() {
+        String codec = Hawk.get(HawkConfig.IJK_CODEC, "软解码");
+        boolean cache = Hawk.get(HawkConfig.IJK_CACHE_PLAY, false);
+        new LiveOptionDialog(this, "IJK设置", new String[]{
+                "解码方式（" + codec + "）",
+                "磁盘缓存（" + (cache ? "开" : "关") + "）"}, -1, new LiveOptionDialog.OnSelectListener() {
+            @Override
+            public void onSelect(int index) {
+                if (index == 0) {
+                    new LiveOptionDialog(LivePlayActivity.this, "IJK解码方式", new String[]{"硬解码", "软解码"},
+                            "硬解码".equals(Hawk.get(HawkConfig.IJK_CODEC, "软解码")) ? 0 : 1, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.IJK_CODEC, value == 0 ? "硬解码" : "软解码");
+                            Toast.makeText(mContext, "IJK 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else {
+                    new LiveOptionDialog(LivePlayActivity.this, "IJK磁盘缓存", new String[]{"关闭", "开启"},
+                            Hawk.get(HawkConfig.IJK_CACHE_PLAY, false) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.IJK_CACHE_PLAY, value == 1);
+                            Toast.makeText(mContext, "IJK 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                }
+            }
+        }).show();
+    }
+
+    private void showExoSettings() {
+        String decode = Hawk.get(HawkConfig.EXO_DECODE, "硬解码");
+        final String[] renderers = getResources().getStringArray(R.array.media_content_ExoPlayer_renderer);
+        final String[] rendererModes = getResources().getStringArray(R.array.media_content_ExoPlayer_renderer_mode);
+        new LiveOptionDialog(this, "EXO设置", new String[]{
+                "解码方式（" + decode + "）",
+                "渲染器（" + renderers[clampIdx(HawkUtils.getExoRenderer(), renderers.length)] + "）",
+                "扩展模式（" + rendererModes[clampIdx(HawkUtils.getExoRendererMode(), rendererModes.length)] + "）"}, -1, new LiveOptionDialog.OnSelectListener() {
+            @Override
+            public void onSelect(int index) {
+                if (index == 0) {
+                    new LiveOptionDialog(LivePlayActivity.this, "EXO解码方式", new String[]{"硬解码", "软解码"},
+                            "硬解码".equals(Hawk.get(HawkConfig.EXO_DECODE, "硬解码")) ? 0 : 1, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.EXO_DECODE, value == 0 ? "硬解码" : "软解码");
+                            Toast.makeText(mContext, "EXO 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else if (index == 1) {
+                    new LiveOptionDialog(LivePlayActivity.this, "EXO渲染器", renderers,
+                            HawkUtils.getExoRenderer(), new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.EXO_RENDERER, value);
+                            Toast.makeText(mContext, "EXO 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else {
+                    new LiveOptionDialog(LivePlayActivity.this, "EXO扩展模式", rendererModes,
+                            HawkUtils.getExoRendererMode(), new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.EXO_RENDERER_MODE, value);
+                            Toast.makeText(mContext, "EXO 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                }
+            }
+        }).show();
+    }
+
+    private void showMpvSettings() {
+        final String[] hwdecValues = {"mediacodec-copy", "mediacodec", "no"};
+        String hwdec = Hawk.get(HawkConfig.MPV_HWDEC, "mediacodec-copy");
+        int hwdecIdx = 0;
+        for (int i = 0; i < hwdecValues.length; i++) if (hwdecValues[i].equals(hwdec)) hwdecIdx = i;
+        String vo = Hawk.get(HawkConfig.MPV_VO, "gpu");
+        String gpuApi = Hawk.get(HawkConfig.MPV_GPU_API, "opengl");
+        boolean deinterlace = Hawk.get(HawkConfig.MPV_DEINTERLACE, false);
+        int cacheMb = Hawk.get(HawkConfig.MPV_CACHE_MB, 32);
+        final int hwdecCurrent = hwdecIdx;
+        new LiveOptionDialog(this, "MPV设置", new String[]{
+                "硬解（" + hwdec + "）",
+                "渲染（" + vo + "）",
+                "图形API（" + gpuApi + "）",
+                "去隔行（" + (deinterlace ? "开" : "关") + "）",
+                "缓存大小（" + (cacheMb <= 0 ? "关" : cacheMb + "MB") + "）"}, -1, new LiveOptionDialog.OnSelectListener() {
+            @Override
+            public void onSelect(int index) {
+                if (index == 0) {
+                    new LiveOptionDialog(LivePlayActivity.this, "MPV硬解", new String[]{"自动拷贝（mediacodec-copy）", "直通（mediacodec）", "软解（no）"},
+                            hwdecCurrent, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.MPV_HWDEC, hwdecValues[value]);
+                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else if (index == 1) {
+                    new LiveOptionDialog(LivePlayActivity.this, "MPV渲染", new String[]{"gpu", "gpu-next"},
+                            "gpu-next".equals(Hawk.get(HawkConfig.MPV_VO, "gpu")) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.MPV_VO, value == 1 ? "gpu-next" : "gpu");
+                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else if (index == 2) {
+                    new LiveOptionDialog(LivePlayActivity.this, "MPV图形API", new String[]{"opengl", "vulkan"},
+                            "vulkan".equals(Hawk.get(HawkConfig.MPV_GPU_API, "opengl")) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.MPV_GPU_API, value == 1 ? "vulkan" : "opengl");
+                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else if (index == 3) {
+                    new LiveOptionDialog(LivePlayActivity.this, "MPV去隔行", new String[]{"关闭", "开启"},
+                            Hawk.get(HawkConfig.MPV_DEINTERLACE, false) ? 1 : 0, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.MPV_DEINTERLACE, value == 1);
+                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                } else {
+                    final int[] cacheValues = {0, 16, 32, 64, 128};
+                    int cur = 2;
+                    for (int i = 0; i < cacheValues.length; i++)
+                        if (cacheValues[i] == Hawk.get(HawkConfig.MPV_CACHE_MB, 32)) cur = i;
+                    new LiveOptionDialog(LivePlayActivity.this, "MPV缓存大小", new String[]{"关闭", "16MB", "32MB", "64MB", "128MB"},
+                            cur, new LiveOptionDialog.OnSelectListener() {
+                        @Override
+                        public void onSelect(int value) {
+                            Hawk.put(HawkConfig.MPV_CACHE_MB, cacheValues[value]);
+                            Toast.makeText(mContext, "MPV 设置已保存，下次播放生效", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+                }
+            }
+        }).show();
     }
 
     // 订阅管理：推送频道（显示本机推送地址，同一局域网浏览器打开后可推送播放地址）
