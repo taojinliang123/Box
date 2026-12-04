@@ -1376,8 +1376,8 @@ public class LivePlayActivity extends BaseActivity {
         try {
             java.io.File dir = getExternalFilesDir(null);
             if (dir == null) return;
-            java.io.FileWriter writer = new java.io.FileWriter(new java.io.File(dir, "panel_breadcrumb.txt"), false);
-            writer.write(step);
+            java.io.FileWriter writer = new java.io.FileWriter(new java.io.File(dir, "panel_breadcrumb.txt"), true);
+            writer.write(step + "\n");
             writer.close();
         } catch (Throwable ignored) {
         }
@@ -1388,7 +1388,7 @@ public class LivePlayActivity extends BaseActivity {
             showSettingGroupInner();
         } catch (Throwable th) {
             // 面板打开失败不许拖垮播放：记录现场并保持面板关闭
-            panelBreadcrumb("CRASH: " + th);
+            panelBreadcrumb("CRASH: " + android.util.Log.getStackTraceString(th));
             tvRightSettingLayout.setVisibility(View.GONE);
         }
     }
@@ -1397,9 +1397,11 @@ public class LivePlayActivity extends BaseActivity {
         panelBreadcrumb("1-enter");
         mBack.setVisibility(View.INVISIBLE);
         if (tvLeftChannelListLayout.getVisibility() == View.VISIBLE) {
+            panelBreadcrumb("1b-hideList");
             mHandler.removeCallbacks(mHideChannelListRun);
             mHandler.post(mHideChannelListRun);
         } else if (tvBottomLayout.getVisibility() == View.VISIBLE) {
+            panelBreadcrumb("1c-hideBar");
             mHandler.removeCallbacks(mHideChannelInfoRun);
             mHandler.post(mHideChannelInfoRun);
         } else if (tvRightSettingLayout.getVisibility() == View.INVISIBLE) {
