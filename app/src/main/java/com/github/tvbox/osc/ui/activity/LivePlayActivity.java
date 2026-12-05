@@ -2178,12 +2178,23 @@ public class LivePlayActivity extends BaseActivity {
                         if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
                         break;
                     case 6: {
-                        int size = Hawk.get(HawkConfig.LIVE_TEXT_SIZE, 0) + 1;
-                        if (size > 6) size = -6;
-                        Hawk.put(HawkConfig.LIVE_TEXT_SIZE, size);
-                        liveSettingGroupList.get(5).getLiveSettingItems().get(6).setItemName("文字大小（" + (size > 0 ? "+" + size : "" + size) + "）");
-                        liveSettingItemAdapter.notifyDataSetChanged();
-                        if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
+                        // 改弹窗选值：原来点一次循环 +1，但行名后缀被列宽截断（marquee 省略），点了看不见变化、像点不动
+                        String[] sizeOptions = new String[13];
+                        for (int i = 0; i < 13; i++) {
+                            int v = i - 6;
+                            sizeOptions[i] = v > 0 ? "+" + v : "" + v;
+                        }
+                        int curSize = Hawk.get(HawkConfig.LIVE_TEXT_SIZE, 0);
+                        new LiveOptionDialog(LivePlayActivity.this, "文字大小", sizeOptions, clampIdx(curSize + 6, sizeOptions.length), new LiveOptionDialog.OnSelectListener() {
+                            @Override
+                            public void onSelect(int index) {
+                                int size = index - 6;
+                                Hawk.put(HawkConfig.LIVE_TEXT_SIZE, size);
+                                liveSettingGroupList.get(5).getLiveSettingItems().get(6).setItemName("文字大小（" + (size > 0 ? "+" + size : "" + size) + "）");
+                                liveSettingItemAdapter.notifyDataSetChanged();
+                                if (liveChannelItemAdapter != null) liveChannelItemAdapter.notifyDataSetChanged();
+                            }
+                        }).show();
                         break;
                     }
                     case 8:
@@ -2192,12 +2203,17 @@ public class LivePlayActivity extends BaseActivity {
                         updatePlaybackBadge();
                         break;
                     case 7: {
-                        int style = (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) + 1) % 3;
-                        Hawk.put(HawkConfig.LIVE_INFO_STYLE, style);
+                        // 同文字大小：改弹窗选值（原循环切换无可见反馈）
                         String[] styleNames = {"标准", "简洁", "详细"};
-                        liveSettingGroupList.get(5).getLiveSettingItems().get(7).setItemName("信息面板（" + styleNames[style] + "）");
-                        liveSettingItemAdapter.notifyDataSetChanged();
-                        applyLiveDisplaySettings();
+                        new LiveOptionDialog(LivePlayActivity.this, "信息面板", styleNames, clampIdx(Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0), styleNames.length), new LiveOptionDialog.OnSelectListener() {
+                            @Override
+                            public void onSelect(int index) {
+                                Hawk.put(HawkConfig.LIVE_INFO_STYLE, index);
+                                liveSettingGroupList.get(5).getLiveSettingItems().get(7).setItemName("信息面板（" + styleNames[index] + "）");
+                                liveSettingItemAdapter.notifyDataSetChanged();
+                                applyLiveDisplaySettings();
+                            }
+                        }).show();
                         break;
                     }
                 }
