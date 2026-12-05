@@ -1047,13 +1047,43 @@ public class LivePlayActivity extends BaseActivity {
                 });
             }
         } else {
-
-            Epginfo epgbcinfo = new Epginfo(date, "暂无节目信息", date, "00:00", "23:59", 0);
-            arrayList.add(epgbcinfo);
-            epgdata = arrayList;
-            epgListAdapter.setNewData(epgdata);
-
-            //  mEpgInfoGridView.setAdapter(epgListAdapter);
+            // 展示用新表：不改传入的原始结果——它会被存进 hsEpg，底部栏要靠空表判断无节目信息
+            ArrayList<Epginfo> displayList = new ArrayList<>();
+            boolean canBack = currentLiveChannelItem != null && currentLiveChannelItem.getinclude_back();
+            epgListAdapter.CanBack(canBack);
+            SimpleDateFormat dayFmt = new SimpleDateFormat("yyyy-MM-dd");
+            dayFmt.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+            if (canBack && dayFmt.format(date).compareTo(dayFmt.format(new Date())) <= 0) {
+                // 无节目单但源支持回看：按整点造条目，点过去的整点即按该小时回看（与真实节目同一条 playseek 路径）；未来的日期不造（全是预约，没意义）
+                for (int h = 0; h < 24; h++) {
+                    String start = String.format(Locale.ENGLISH, "%02d:00", h);
+                    String end = String.format(Locale.ENGLISH, "%02d:00", h + 1);
+                    displayList.add(new Epginfo(date, "整点回看", date, start, end, h));
+                }
+                epgdata = displayList;
+                epgListAdapter.setNewData(epgdata);
+                int i = epgdata.size() - 1;
+                while (i >= 0) {
+                    if (new Date().compareTo(epgdata.get(i).startdateTime) >= 0) break;
+                    i--;
+                }
+                if (i >= 0 && new Date().compareTo(epgdata.get(i).enddateTime) <= 0) {
+                    mEpgInfoGridView.setSelectedPosition(i);
+                    mEpgInfoGridView.setSelection(i);
+                    epgListAdapter.setSelectedEpgIndex(i);
+                    final int finalI = i;
+                    mEpgInfoGridView.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            mEpgInfoGridView.smoothScrollToPosition(finalI);
+                        }
+                    });
+                }
+            } else {
+                displayList.add(new Epginfo(date, "暂无节目信息", date, "00:00", "23:59", 0));
+                epgdata = displayList;
+                epgListAdapter.setNewData(epgdata);
+            }
         }
     }
 
@@ -1567,7 +1597,7 @@ public class LivePlayActivity extends BaseActivity {
                                 tv_next_name.setText(((Epginfo) arrayList.get(size + 1)).title);
                             } else {
                                 tv_next_time.setText("00:00 - 23:59");
-                                tv_next_name.setText("No Information");
+                                tv_next_name.setText("暂无节目信息");
                             }
                             break;
                         } else {
