@@ -622,6 +622,9 @@ public class LivePlayActivity extends BaseActivity {
                 }
             }
         } else if (event.getAction() == KeyEvent.ACTION_UP) {
+            if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_LEFT || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                commitKeyScrub();
+            }
             if (event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
                 mHandler.removeCallbacks(mShowQuickMenuRun);
                 if (!menuLongPressed) showSettingGroup();
@@ -1391,6 +1394,9 @@ public class LivePlayActivity extends BaseActivity {
 
     //节目播放
     private boolean playChannel(int channelGroupIndex, int liveChannelIndex, boolean changeSource) {
+        keyScrubbing = false;
+        keyScrubTargetMs = -1;
+        mIsDragging = false;
         if ((channelGroupIndex == currentChannelGroupIndex && liveChannelIndex == currentLiveChannelIndex && !changeSource)
                 || (changeSource && currentLiveChannelItem.getSourceNum() == 1)) {
             showChannelInfo();
@@ -1463,15 +1469,54 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     private long lastKeySeekMs = 0;
+    private boolean keyScrubbing = false;
+    private long keyScrubTargetMs = -1;
 
-    // 遥控器左右键：按一次走 15 秒；长按连发（repeatCount 递增）时 200ms 节流防 seek 轰炸，
-    // 步长随连发递增 15→30→60 秒，越按越快（仿酷9 长按快速时移）。换源模式下连发同样受节流保护。
+    // 当前流可时移：时移开 + 有 DVR 窗口（isVOD）
+    private boolean timeshiftSeekable() {
+        return Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && isVOD && mVideoView != null && mVideoView.getDuration() > 0;
+    }
+
+    // 遥控器左右键时移：按一次 15 秒；长按连发时只挪预览（进度条/时间跟着走），不真正 seek、不请求服务器，
+    // 松开按键才提交一次 seek（commitKeyScrub）——长按全程只发一次请求（用户要求，不给服务器加压）。
+    // 步长随连发递增 15→30→60 秒，越按越快（仿酷9 长按快速）。换源模式不走预览，保持即时切换 + 200ms 节流。
     private void onKeySeek(int direction, int repeatCount) {
         long now = System.currentTimeMillis();
         if (repeatCount > 0 && now - lastKeySeekMs < 200) return;
         lastKeySeekMs = now;
+        if (!timeshiftSeekable()) {
+            onLeftRightAction(direction, 15000L);
+            return;
+        }
         long step = 15000L * (1 << Math.min(repeatCount / 10, 2));
-        onLeftRightAction(direction, step);
+        if (!keyScrubbing || repeatCount == 0) {
+            keyScrubbing = true;
+            keyScrubTargetMs = mVideoView.getCurrentPosition();
+            mIsDragging = true; // 冻结每秒进度刷新，进度条停在预览位置
+            showChannelInfo();
+        }
+        long duration = mVideoView.getDuration();
+        long target = keyScrubTargetMs + direction * step;
+        if (target < 0) target = 0;
+        if (target > duration) target = duration;
+        keyScrubTargetMs = target;
+        if (mSeekBar != null) {
+            if (mSeekBar.getMax() != (int) duration) mSeekBar.setMax((int) duration);
+            mSeekBar.setProgress((int) target);
+        }
+        if (mCurrentTime != null) mCurrentTime.setText(stringForTimeVod((int) target));
+    }
+
+    // 松开左右键：把长按预览的位置真正 seek 过去（全程只发这一次请求）；面板开着则取消不 seek
+    private void commitKeyScrub() {
+        if (!keyScrubbing) return;
+        keyScrubbing = false;
+        mIsDragging = false;
+        long target = keyScrubTargetMs;
+        keyScrubTargetMs = -1;
+        if (target >= 0 && mVideoView != null && !isListOrSettingLayoutVisible()) {
+            mVideoView.seekTo((int) target);
+        }
     }
 
     public void playPreSource() {
