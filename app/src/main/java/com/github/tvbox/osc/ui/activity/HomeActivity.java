@@ -435,7 +435,9 @@ public class HomeActivity extends BaseActivity {
     // 壳配置：启动图/文案（Configuration.json 的 loginPng/loginText）
     private void applySplash() {
         String png = com.github.tvbox.osc.util.ShellConfig.loginPng();
-        if (png.isEmpty() || splashLayout == null) return;
+        if (splashLayout == null) return;
+        if ("off".equals(png)) return; // 壳配置显式关闭启动图
+        if (png.isEmpty()) png = "file:///android_asset/splash_default.png"; // 内置默认启动图（构建时解码进 assets）
         splashStartMs = System.currentTimeMillis();
         splashLayout.setVisibility(View.VISIBLE);
         com.github.tvbox.osc.util.ShellConfig.loadImage(this, png, splashImage);

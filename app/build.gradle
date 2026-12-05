@@ -37,6 +37,9 @@ android {
             // sherpa-onnx 原生库与 VAD 模型由 fetchSherpaPayload 任务在构建时备好
             jniLibs.srcDirs += 'build/generated/sherpaPayload/libs'
             assets.srcDirs += 'build/generated/sherpaPayload/assets'
+            // 品牌图（图标/默认启动图）由 decodeBranding 任务构建时从 base64 文本解码，不入库二进制
+            res.srcDirs += 'build/generated/branding/res'
+            assets.srcDirs += 'build/generated/branding/assets'
         }
     }
 
@@ -217,4 +220,15 @@ tasks.register('fetchSherpaPayload', com.github.tvbox.osc.build.FetchSherpaPaylo
 }
 tasks.named('preBuild') {
     dependsOn('fetchSherpaPayload')
+}
+
+// 品牌图：app/branding/*.b64（base64 文本）构建时解码为 PNG（见 buildSrc 的 DecodeBrandingTask）
+tasks.register('decodeBranding', com.github.tvbox.osc.build.DecodeBrandingTask) {
+    iconB64.set(layout.projectDirectory.file('branding/app_icon.png.b64'))
+    splashB64.set(layout.projectDirectory.file('branding/splash_default.png.b64'))
+    resDir.set(layout.buildDirectory.dir('generated/branding/res'))
+    assetsDir.set(layout.buildDirectory.dir('generated/branding/assets'))
+}
+tasks.named('preBuild') {
+    dependsOn('decodeBranding')
 }

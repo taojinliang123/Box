@@ -103,7 +103,7 @@ public class ShellConfig {
     /** 启动/退出图：http 地址或本地文件路径都能加载。 */
     public static void loadImage(Context context, String path, ImageView view) {
         if (path == null || path.isEmpty()) return;
-        if (path.startsWith("http")) {
+        if (path.startsWith("http") || path.startsWith("file://")) {
             Glide.with(context).load(path).into(view);
         } else {
             Glide.with(context).load(new File(path)).into(view);
