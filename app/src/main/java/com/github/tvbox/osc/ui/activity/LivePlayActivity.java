@@ -417,7 +417,7 @@ public class LivePlayActivity extends BaseActivity {
                 long duration = mVideoView.getDuration();
                 long newPosition = (duration * progress) / seekBar.getMax();
                 if (mCurrentTime != null)
-                    mCurrentTime.setText(stringForTimeVod((int) newPosition));
+                    mCurrentTime.setText(isShiftSeekMode() ? shiftTimeText(newPosition, duration) : stringForTimeVod((int) newPosition));
             }
 
             @Override
@@ -1081,21 +1081,53 @@ public class LivePlayActivity extends BaseActivity {
             // takagen99 : Update SeekBar
             if (mVideoView != null & !mIsDragging) {
                 int currentPosition = (int) mVideoView.getCurrentPosition();
-                mCurrentTime.setText(stringForTimeVod(currentPosition));
+                if (isShiftSeekMode()) {
+                    mCurrentTime.setText(shiftTimeText(currentPosition, mVideoView.getDuration()));
+                } else {
+                    mCurrentTime.setText(stringForTimeVod(currentPosition));
+                }
                 // 时移（直播拖动回看）时窗口随真实时间增长/滑动：max 只在 PREPARED 定过一次会冻住，
                 // 每秒同步一次，进度条 100% 点始终对应当前直播边缘（回看定长窗口 duration 不变，无副作用）
                 if (isVOD) {
                     int durationNow = (int) mVideoView.getDuration();
                     if (durationNow > 0 && durationNow != mSeekBar.getMax()) {
                         mSeekBar.setMax(durationNow);
-                        mTotalTime.setText(stringForTimeVod(durationNow));
+                        if (!isShiftSeekMode()) mTotalTime.setText(stringForTimeVod(durationNow));
                     }
+                    // 时移时右端是直播边缘时刻：窗口滑动时总长不变也要每秒跟着走
+                    if (isShiftSeekMode() && durationNow > 0) mTotalTime.setText(shiftEdgeText(durationNow));
                 }
                 mSeekBar.setProgress(currentPosition);
             }
             updatePlaybackBadge();
         }
     };
+
+    // 时移进度条的时间语义（对齐酷9）：左端=当前播放位置对应的时刻、右端=直播边缘时刻，都是 HH:mm:ss 墙钟时间；
+    // 回看（isSHIYI）是按节目长度的定长窗口，不算时移，仍显示已播/总长。进度条本身的样式与拖动机制不动
+    private boolean isShiftSeekMode() {
+        return !isSHIYI && (isTvodShift || isVOD);
+    }
+
+    // 播放位置 → 对应的墙钟时刻（毫秒）：TVOD 起点是已知的内容时刻；引擎 DVR 窗口的起点 = 此刻 − 窗口总长
+    private long shiftWallTime(long positionMs, long durationMs) {
+        if (isTvodShift) return tvodStartMs + positionMs;
+        return System.currentTimeMillis() - Math.max(0, durationMs - positionMs);
+    }
+
+    private String shiftTimeText(long positionMs, long durationMs) {
+        SimpleDateFormat f = new SimpleDateFormat("HH:mm:ss", Locale.ENGLISH);
+        f.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+        return f.format(new Date(shiftWallTime(positionMs, durationMs)));
+    }
+
+    // 直播边缘（窗口最新处）的墙钟时刻：TVOD 是窗口结束点，引擎窗口的边缘就是此刻
+    private String shiftEdgeText(long durationMs) {
+        SimpleDateFormat f = new SimpleDateFormat("HH:mm:ss", Locale.ENGLISH);
+        f.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+        long edge = isTvodShift ? tvodStartMs + durationMs : System.currentTimeMillis();
+        return f.format(new Date(edge));
+    }
 
     // 是否处于时移状态（可拖窗口的直播流且离直播边缘超过 30 秒，与角标显示条件一致）
     private boolean isTimeshiftBehind() {
@@ -1863,12 +1895,11 @@ public class LivePlayActivity extends BaseActivity {
             mSeekBar.setProgress((int) Math.max(0, target));
         }
         if (mCurrentTime != null) {
-            if (target >= 0) {
+            if (target >= 0 && !isShiftSeekMode()) {
                 mCurrentTime.setText(stringForTimeVod((int) target));
             } else {
-                // 已拖到窗口起点之前：预览显示目标时刻的墙钟时间
-                SimpleDateFormat hf = new SimpleDateFormat("HH:mm:ss", Locale.ENGLISH);
-                mCurrentTime.setText(hf.format(new Date(wallTimeOfPosition(target, duration))));
+                // 时移预览显示目标位置对应的时刻（拖过窗口左界的负目标同理）
+                mCurrentTime.setText(shiftTimeText(target, duration));
             }
         }
     }
@@ -2081,7 +2112,7 @@ public class LivePlayActivity extends BaseActivity {
                             mSeekBar.setProgress(10);
                             mSeekBar.setMax(duration);
                             mSeekBar.setProgress(0);
-                            mTotalTime.setText(stringForTimeVod(duration));
+                            mTotalTime.setText(isShiftSeekMode() ? shiftEdgeText(duration) : stringForTimeVod(duration));
                         } else {
                             isVOD = false;
                             llSeekBar.setVisibility(View.GONE);
