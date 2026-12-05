@@ -16,6 +16,8 @@ android {
         versionCode 1
         versionName "1.0.".concat(buildTime())
         multiDexEnabled true
+        // 瘦身：界面只有中英文，剥离各库带入的其他语言资源
+        resConfigs 'zh', 'en' 
         //设置room的Schema的位置
         javaCompileOptions {
             annotationProcessorOptions {
@@ -28,6 +30,11 @@ android {
         exclude 'META-INF/DEPENDENCIES'
         // MPV 载荷与 Chaquopy 各自带一份 libc++_shared.so，合并时取其一
         pickFirst 'lib/*/libc++_shared.so'
+        // 瘦身：迅雷 P2P 三件套（磁力播放专用）与 QuickJS 引擎（点播 JS 蜘蛛专用）的原生库不打包——
+        // 纯直播版从不加载它们；代码与模块保留只作编译，删的只是 APK 里的 .so
+        jniLibs {
+            excludes += ['**/libxl_thunder_sdk.so', '**/libp2p.so', '**/libxl_stat.so', '**/libquickjs-android-wrapper.so']
+        }
     }
 
     sourceSets {
@@ -46,6 +53,8 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            // 瘦身：剥离未被引用的资源（按名动态加载的 media_content_* 数组已在 values/keep.xml 里保护）
+            shrinkResources true
 
         }
     }

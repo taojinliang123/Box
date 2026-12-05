@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- shrinkResources 保护名单：MediaSettingDialog 按名字动态加载的数组（getIdentifier），
+     静态引用分析看不到，剥离会让它取不到数据，故在此声明保留。 -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@array/media_content_*,@array/media_content_tag_*" />

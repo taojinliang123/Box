@@ -1,17 +1,1 @@
-let req = (url, options) => http(url, Object.assign({
-    async: false
-}, options));
-
-function http(url, options = {}) {
-    if (options?.async === false) return _http(url, options)
-    return new Promise(resolve => _http(url, Object.assign({
-        complete: res => resolve(res)
-    }, options))).catch(err => {
-        console.error(err.name, err.message, err.stack)
-        return {
-            ok: false,
-            status: 500,
-            url
-        }
-    })
-};
+// 已移除：点播 JS 蜘蛛运行库。纯直播版不打包 JS 引擎（QuickJS 的 .so 已在打包时排除），本文件仅占位。

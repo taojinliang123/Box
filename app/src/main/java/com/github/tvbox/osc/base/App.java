@@ -26,7 +26,6 @@ import com.hjq.permissions.XXPermissions;
 import com.kingja.loadsir.core.LoadSir;
 import com.orhanobut.hawk.Hawk;
 import com.p2p.P2PClass;
-import com.whl.quickjs.android.QuickJSLoader;
 import com.yanzhenjie.andserver.AndServer;
 import com.yanzhenjie.andserver.Server;
 
@@ -102,9 +101,6 @@ public class App extends MultiDexApplication {
         FileUtils.recursiveDelete(dir);*/
 
         FileUtils.cleanPlayerCache();
-
-        // Add JS support
-        QuickJSLoader.init();
 
         // add font support, my tv embed font not include emoji
         String extStorageDir = Environment.getExternalStorageDirectory().getAbsolutePath();
