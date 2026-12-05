@@ -1255,7 +1255,9 @@ public class LivePlayActivity extends BaseActivity {
                         }
                         preReady = true;
                     } else if (playState == VideoView.STATE_ERROR) {
-                        cancelPreBuffer(); // 预备失败：到点走普通重载兜底
+                        // 双播放器备不上（如单解码器实例被占）：兜底改数据预拉，先把延长窗口数据暖好，到点重载明显更快
+                        cancelPreBuffer();
+                        prefetchTvodData(url, raw);
                     }
                 }
             });
@@ -1265,6 +1267,7 @@ public class LivePlayActivity extends BaseActivity {
         } catch (Throwable th) {
             th.printStackTrace();
             cancelPreBuffer();
+            prefetchTvodData(url, raw); // 搭建预备播放器异常同样降级数据预拉
         }
     }
 
