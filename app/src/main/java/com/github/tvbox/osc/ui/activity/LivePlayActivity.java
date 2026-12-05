@@ -235,6 +235,9 @@ public class LivePlayActivity extends BaseActivity {
     LinearLayout mBack;
 
     private boolean isSHIYI = false;
+    private boolean isTvodShift = false; // TVOD 时移模式（PLTV 源换 TVOD+playseek 长窗口，区别于回看 isSHIYI）
+    private long tvodStartMs = 0; // TVOD 窗口起点（墙钟毫秒）
+    private long pendingTvodSeekMs = -1; // TVOD 窗口顺延重载后要恢复的播放位置
     private long shiyiStartMs = 0; // 当前时移窗口起止（epoch 毫秒），供 SeekTo 回放与结束续播用
     private long shiyiEndMs = 0;
     private long lastLiveCompleteMs = 0; // 直播定长窗口播完的直接重拉防循环
@@ -1060,10 +1063,13 @@ public class LivePlayActivity extends BaseActivity {
 
     // 从时移/回看返回直播：回看重拉本频道直播地址，时移直接 seek 到直播边缘
     private void returnToLive() {
-        if (isSHIYI) {
+        if (isSHIYI || isTvodShift) {
             isSHIYI = false;
+            isTvodShift = false;
             shiyiStartMs = 0;
             shiyiEndMs = 0;
+            tvodStartMs = 0;
+            pendingTvodSeekMs = -1;
             mHandler.removeCallbacks(mShiyiEdgeWatchdog);
             replayChannel();
         } else {
@@ -1107,6 +1113,56 @@ public class LivePlayActivity extends BaseActivity {
             return parsed == null ? 0 : parsed.getTime();
         } catch (Throwable th) {
             return 0;
+        }
+    }
+
+    // 该源能否走 TVOD 时移：源带回看标记且是 PLTV 地址（换 TVOD 通道拼 playseek）
+    private boolean playseekCapable() {
+        try {
+            return currentLiveChannelItem != null
+                    && currentLiveChannelItem.getinclude_back()
+                    && currentLiveChannelItem.getUrl() != null
+                    && currentLiveChannelItem.getUrl().contains("/PLTV/");
+        } catch (Throwable th) {
+            return false;
+        }
+    }
+
+    // 窗口内位置（可为负，负数表示窗口起点之前）换算墙钟时刻：窗口右缘视为当前时刻
+    private long wallTimeOfPosition(long positionMs, long durationMs) {
+        return System.currentTimeMillis() - (durationMs - positionMs);
+    }
+
+    // TVOD 时移（仿酷9）：PLTV 换 TVOD 通道，playseek=起点-现在，整段变成可任意拖的长窗口，
+    // 不受打开频道时刻限制（解决 IJK/系统引擎只能时移已播部分）；终点取加载时刻的现在，
+    // 固定列表播到尾时再顺延到新现在（COMPLETED 分支），即终点随真实时间推进
+    private void playTvodShift(long startMs) {
+        playTvodShiftResume(startMs, -1);
+    }
+
+    private void playTvodShiftResume(long startMs, long resumePosMs) {
+        try {
+            if (currentLiveChannelItem == null) return;
+            String raw = currentLiveChannelItem.getUrl();
+            long nowMs = System.currentTimeMillis();
+            if (raw == null || startMs >= nowMs - 3000) return;
+            String tvod = raw.replace("/PLTV/", "/TVOD/");
+            SimpleDateFormat format = new SimpleDateFormat("yyyyMMddHHmmss");
+            format.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+            String url = tvod + (tvod.contains("?") ? "&" : "?") + "playseek="
+                    + format.format(new Date(startMs)) + "-" + format.format(new Date(nowMs));
+            isSHIYI = false;
+            isTvodShift = true;
+            tvodStartMs = startMs;
+            pendingTvodSeekMs = resumePosMs;
+            currentPlayUrl = url;
+            mVideoView.release();
+            currentPlayHeaders = setPlayHeaders(raw);
+            mVideoView.setUrl(url, currentPlayHeaders);
+            mVideoView.start();
+            updatePlaybackBadge();
+        } catch (Throwable th) {
+            th.printStackTrace();
         }
     }
 
@@ -1398,6 +1454,9 @@ public class LivePlayActivity extends BaseActivity {
         keyScrubbing = false;
         keyScrubTargetMs = -1;
         mIsDragging = false;
+        isTvodShift = false;
+        tvodStartMs = 0;
+        pendingTvodSeekMs = -1;
         if ((channelGroupIndex == currentChannelGroupIndex && liveChannelIndex == currentLiveChannelIndex && !changeSource)
                 || (changeSource && currentLiveChannelItem.getSourceNum() == 1)) {
             showChannelInfo();
@@ -1451,14 +1510,30 @@ public class LivePlayActivity extends BaseActivity {
     // 时移开启且当前流支持时移（已备好的 DVR 窗口，isVOD）→ 按 stepMs 时移快退/快进；
     // 时移关闭、或源不支持时移 → 换源（左=上一源，右=下一源）。仿酷9 偏好说明。
     private void onLeftRightAction(int direction, long stepMs) {
-        if (Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && isVOD && mVideoView != null) {
+        if (Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && mVideoView != null) {
             long duration = mVideoView.getDuration();
             long pos = mVideoView.getCurrentPosition();
             if (duration > 0 && pos >= 0) {
                 long target = pos + direction * stepMs;
-                if (target < 0) target = 0;
-                if (target > duration) target = duration;
-                mVideoView.seekTo((int) target);
+                if (target < 0) {
+                    // 拖过窗口左界：已在 TVOD 里就把起点再往前推，PLTV 源则换 TVOD 长窗口，都不支持则钳到 0
+                    if (isTvodShift) {
+                        playTvodShift(tvodStartMs + target);
+                    } else if (playseekCapable()) {
+                        playTvodShift(wallTimeOfPosition(target, duration));
+                    } else {
+                        mVideoView.seekTo(0);
+                    }
+                } else {
+                    if (target > duration) target = duration;
+                    mVideoView.seekTo((int) target);
+                }
+                showChannelInfo();
+                return;
+            }
+            // 引擎没给窗口（如系统/IJK 直播 duration<=0）但源支持 playseek：后退直接进 TVOD 时移
+            if (direction < 0 && !isTvodShift && playseekCapable()) {
+                playTvodShift(System.currentTimeMillis() - stepMs);
                 showChannelInfo();
                 return;
             }
@@ -1473,9 +1548,10 @@ public class LivePlayActivity extends BaseActivity {
     private boolean keyScrubbing = false;
     private long keyScrubTargetMs = -1;
 
-    // 当前流可时移：时移开 + 有 DVR 窗口（isVOD）
+    // 当前流可时移：时移开，且（已在 TVOD 长窗口 / 引擎给了窗口 / 源支持 playseek 可进 TVOD）
     private boolean timeshiftSeekable() {
-        return Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && isVOD && mVideoView != null && mVideoView.getDuration() > 0;
+        if (!Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) || mVideoView == null) return false;
+        return isTvodShift || mVideoView.getDuration() > 0 || playseekCapable();
     }
 
     // 遥控器左右键时移：按一次 15 秒；长按连发时只挪预览（进度条/时间跟着走），不真正 seek、不请求服务器，
@@ -1490,22 +1566,32 @@ public class LivePlayActivity extends BaseActivity {
             return;
         }
         long step = 15000L * (1 << Math.min(repeatCount / 10, 2));
+        long duration = Math.max(0, mVideoView.getDuration());
         if (!keyScrubbing || repeatCount == 0) {
             keyScrubbing = true;
-            keyScrubTargetMs = mVideoView.getCurrentPosition();
+            keyScrubTargetMs = duration > 0 ? mVideoView.getCurrentPosition() : 0;
             mIsDragging = true; // 冻结每秒进度刷新，进度条停在预览位置
             showChannelInfo();
         }
-        long duration = mVideoView.getDuration();
         long target = keyScrubTargetMs + direction * step;
-        if (target < 0) target = 0;
+        // 可进 TVOD 的源允许预览拖过窗口左界（负目标），最远到 24 小时前；普通源钳到 0
+        long minTarget = (isTvodShift || playseekCapable()) ? duration - 24 * 3600_000L : 0;
+        if (target < minTarget) target = minTarget;
         if (target > duration) target = duration;
         keyScrubTargetMs = target;
-        if (mSeekBar != null) {
+        if (mSeekBar != null && duration > 0) {
             if (mSeekBar.getMax() != (int) duration) mSeekBar.setMax((int) duration);
-            mSeekBar.setProgress((int) target);
+            mSeekBar.setProgress((int) Math.max(0, target));
         }
-        if (mCurrentTime != null) mCurrentTime.setText(stringForTimeVod((int) target));
+        if (mCurrentTime != null) {
+            if (target >= 0) {
+                mCurrentTime.setText(stringForTimeVod((int) target));
+            } else {
+                // 已拖到窗口起点之前：预览显示目标时刻的墙钟时间
+                SimpleDateFormat hf = new SimpleDateFormat("HH:mm:ss", Locale.ENGLISH);
+                mCurrentTime.setText(hf.format(new Date(wallTimeOfPosition(target, duration))));
+            }
+        }
     }
 
     // 松开左右键：把长按预览的位置真正 seek 过去（全程只发这一次请求）；面板开着则取消不 seek
@@ -1515,9 +1601,22 @@ public class LivePlayActivity extends BaseActivity {
         mIsDragging = false;
         long target = keyScrubTargetMs;
         keyScrubTargetMs = -1;
-        if (target >= 0 && mVideoView != null && !isListOrSettingLayoutVisible()) {
-            mVideoView.seekTo((int) target);
+        if (target < 0 || mVideoView == null || isListOrSettingLayoutVisible()) {
+            if (target < 0 && mVideoView != null && !isListOrSettingLayoutVisible()) {
+                // 预览拖过了窗口左界：已在 TVOD 里把起点前推，PLTV 源换 TVOD 长窗口，都不支持钳到 0
+                long duration = Math.max(0, mVideoView.getDuration());
+                if (isTvodShift) {
+                    playTvodShift(tvodStartMs + target);
+                } else if (playseekCapable()) {
+                    playTvodShift(wallTimeOfPosition(target, duration));
+                } else {
+                    mVideoView.seekTo(0);
+                }
+            }
+            return;
         }
+        // 无窗口的直播流（duration<=0）不在此 seek：target 恒为 0，seekTo(0) 会把部分引擎拽回缓冲起点
+        if (mVideoView.getDuration() > 0 || isTvodShift) mVideoView.seekTo((int) target);
     }
 
     public void playPreSource() {
@@ -1658,6 +1757,11 @@ public class LivePlayActivity extends BaseActivity {
                         }
                         // 轨道记忆：恢复这个频道上次选的音轨
                         restoreAudioTrackMemory();
+                        // TVOD 窗口顺延重载后恢复到原来的播放位置
+                        if (isTvodShift && pendingTvodSeekMs > 0) {
+                            mVideoView.seekTo((int) pendingTvodSeekMs);
+                            pendingTvodSeekMs = -1;
+                        }
                         // 时移边缘看门狗武装：窗口播到头若没等到 COMPLETED（无 ENDLIST 的回看列表会被当直播卡在边缘），由它接管结束行为
                         mHandler.removeCallbacks(mShiyiEdgeWatchdog);
                         lastShiyiPos = -1;
@@ -1722,8 +1826,18 @@ public class LivePlayActivity extends BaseActivity {
                             handleTimeshiftEnded();
                             break;
                         }
+                        // TVOD 时移的固定列表播到尾：起点不变、终点顺延到现在重载续播（终点随时间更新），位置接回原处
+                        if (playState == VideoView.STATE_PLAYBACK_COMPLETED && isTvodShift) {
+                            long donePos = 0;
+                            try {
+                                donePos = mVideoView.getCurrentPosition();
+                            } catch (Throwable ignored) {
+                            }
+                            playTvodShiftResume(tvodStartMs, donePos);
+                            break;
+                        }
                         // 直播（含进度条拖动时移）遇到定长窗口播到头：不是错误，直接重拉本频道回直播边缘，不走重连/换源；连续秒完才交回自愈链防死循环
-                        if (playState == VideoView.STATE_PLAYBACK_COMPLETED && !isSHIYI) {
+                        if (playState == VideoView.STATE_PLAYBACK_COMPLETED && !isSHIYI && !isTvodShift) {
                             long nowMs = System.currentTimeMillis();
                             liveCompleteInRow = (nowMs - lastLiveCompleteMs < 5000) ? liveCompleteInRow + 1 : 0;
                             lastLiveCompleteMs = nowMs;
