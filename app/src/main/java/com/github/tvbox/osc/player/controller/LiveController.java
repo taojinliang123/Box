@@ -72,7 +72,7 @@ public class LiveController extends BaseController {
 
     /**
      * 滑动分发：本次手势第一次滑动时定区——竖滑且起点在中间三分之一时拦截为换台
-     * （上滑下一个、下滑上一个，每滑过 120dp 换一台、可连续滑），其余情况（横滑、
+     * （方向只报上下，频道映射由监听方按「换台反转」决定；每滑过 120dp 换一台、可连续滑），其余情况（横滑、
      * 起点在左右两区）全部交父类原逻辑（进度/左半亮度/右半音量）。
      */
     @Override
@@ -105,11 +105,11 @@ public class LiveController extends BaseController {
         if (dy > step) {
             mChannelBaseY = e2.getY();
             mChannelFired = true;
-            if (listener != null) listener.changeChannel(1);   // 上滑 → 下一个频道
+            if (listener != null) listener.changeChannel(1);   // 上滑（方向 +1）
         } else if (dy < -step) {
             mChannelBaseY = e2.getY();
             mChannelFired = true;
-            if (listener != null) listener.changeChannel(-1);  // 下滑 → 上一个频道
+            if (listener != null) listener.changeChannel(-1);  // 下滑（方向 -1）
         }
     }
 
@@ -144,11 +144,11 @@ public class LiveController extends BaseController {
         } else if (e2.getX() - e1.getX() > minFlingDistance && Math.abs(velocityX) > minFlingVelocity) {
             listener.changeSource(1);           //右滑
         } else if (e1.getY() - e2.getY() > minFlingDistance && Math.abs(velocityY) > minFlingVelocity) {
-            // 中间区快速上滑（滑动步进没触发过时）→ 下一个频道
+            // 中间区快速上滑（滑动步进没触发过时）
             if (!mChannelFired && isMiddleThird(e1.getX()) && listener != null)
                 listener.changeChannel(1);
         } else if (e2.getY() - e1.getY() > minFlingDistance && Math.abs(velocityY) > minFlingVelocity) {
-            // 中间区快速下滑（滑动步进没触发过时）→ 上一个频道
+            // 中间区快速下滑（滑动步进没触发过时）
             if (!mChannelFired && isMiddleThird(e1.getX()) && listener != null)
                 listener.changeChannel(-1);
         }

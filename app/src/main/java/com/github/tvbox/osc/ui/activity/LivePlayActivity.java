@@ -2184,8 +2184,9 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void changeChannel(int direction) {
-                // 触屏中间区上下滑：上滑下一个、下滑上一个
-                if (direction > 0) playNext();
+                // 触屏中间区上下滑：默认上滑=上一个频道、下滑=下一个频道；与「换台反转」绑定，开启后对调
+                boolean next = (direction < 0) != Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false);
+                if (next) playNext();
                 else playPrevious();
             }
         });
