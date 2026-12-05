@@ -2181,6 +2181,13 @@ public class LivePlayActivity extends BaseActivity {
             public void changeSource(int direction) {
                 onLeftRightAction(direction, 15000L);
             }
+
+            @Override
+            public void changeChannel(int direction) {
+                // 触屏中间区上下滑：上滑下一个、下滑上一个
+                if (direction > 0) playNext();
+                else playPrevious();
+            }
         });
         controller.setCanChangePosition(false);
         controller.setEnableInNormal(true);
