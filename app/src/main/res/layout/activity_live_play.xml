@@ -417,6 +417,20 @@
                     android:background="?attr/color_theme" />
 
                 <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center|left"
+                    android:paddingLeft="@dimen/vs_20"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="3"
+                    android:singleLine="true"
+                    android:text="正在播放："
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_36" />
+
+                <TextView
                     android:id="@+id/tv_current_program_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -456,6 +470,21 @@
                     android:textColor="@color/color_FFFFFF"
                     android:textSize="@dimen/ts_36"
                     android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_remain"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center|right"
+                    android:layout_marginRight="@dimen/vs_20"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="3"
+                    android:singleLine="true"
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_24"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tv_sys_time"
@@ -595,6 +624,20 @@
                 android:paddingBottom="@dimen/vs_5">
 
                 <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|left"
+                    android:paddingLeft="@dimen/vs_20"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="3"
+                    android:singleLine="true"
+                    android:text="下一节目："
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_20" />
+
+                <TextView
                     android:id="@+id/tv_next_program_time"
                     android:layout_width="@dimen/vs_160"
                     android:layout_height="wrap_content"
@@ -636,6 +679,124 @@
                     android:textColor="@color/color_FFFFFF"
                     android:textSize="@dimen/ts_20"
                     android:textStyle="normal" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_chips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:orientation="horizontal"
+                android:paddingTop="@dimen/vs_10"
+                android:paddingRight="@dimen/vs_20"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_chip_shift"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/vs_20"
+                    android:background="@drawable/channel_num_bg"
+                    android:fontFamily="sans-serif"
+                    android:gravity="center"
+                    android:paddingLeft="@dimen/vs_8"
+                    android:paddingTop="@dimen/vs_5"
+                    android:paddingRight="@dimen/vs_8"
+                    android:paddingBottom="@dimen/vs_5"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="2"
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_15"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_chip_fps"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/vs_20"
+                    android:background="@drawable/channel_num_bg"
+                    android:fontFamily="sans-serif"
+                    android:gravity="center"
+                    android:paddingLeft="@dimen/vs_8"
+                    android:paddingTop="@dimen/vs_5"
+                    android:paddingRight="@dimen/vs_8"
+                    android:paddingBottom="@dimen/vs_5"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="2"
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_15"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_chip_audio"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/vs_20"
+                    android:background="@drawable/channel_num_bg"
+                    android:fontFamily="sans-serif"
+                    android:gravity="center"
+                    android:paddingLeft="@dimen/vs_8"
+                    android:paddingTop="@dimen/vs_5"
+                    android:paddingRight="@dimen/vs_8"
+                    android:paddingBottom="@dimen/vs_5"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="2"
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_15"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_chip_ip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/vs_20"
+                    android:background="@drawable/channel_num_bg"
+                    android:fontFamily="sans-serif"
+                    android:gravity="center"
+                    android:paddingLeft="@dimen/vs_8"
+                    android:paddingTop="@dimen/vs_5"
+                    android:paddingRight="@dimen/vs_8"
+                    android:paddingBottom="@dimen/vs_5"
+                    android:shadowColor="@color/color_FF000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="2"
+                    android:textColor="@color/color_FFFFFF"
+                    android:textSize="@dimen/ts_15"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_prog"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/vs_6"
+                android:layout_marginTop="@dimen/vs_15"
+                android:background="#3D3D3D"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <View
+                    android:id="@+id/v_prog_fill"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="0"
+                    android:background="?attr/color_theme" />
+
+                <View
+                    android:id="@+id/v_prog_rest"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="100" />
             </LinearLayout>
 
             <LinearLayout

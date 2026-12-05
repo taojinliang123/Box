@@ -59,7 +59,9 @@ import com.github.tvbox.osc.record.LiveRecordService;
 import com.github.tvbox.osc.util.LiveSniffer;
 import com.github.tvbox.osc.ui.dialog.LiveQuickMenuDialog;
 import com.github.tvbox.osc.ui.dialog.LiveSearchDialog;
+import com.github.tvbox.osc.ui.dialog.LiveInfoDialog;
 import com.github.tvbox.osc.ui.dialog.LiveOptionDialog;
+import com.github.tvbox.osc.util.OpLog;
 import com.github.tvbox.osc.ui.dialog.LiveExitDialog;
 import com.github.tvbox.osc.ui.dialog.LiveApiDialog;
 import com.github.tvbox.osc.ui.adapter.ApiHistoryDialogAdapter;
@@ -172,6 +174,8 @@ public class LivePlayActivity extends BaseActivity {
     private TextView tv_playback_badge;
     private LiveSniffer liveSniffer;
     private String currentPlayUrl = "";
+    private java.util.Map<String, String> currentPlayHeaders;
+    private String currentIpVer = "";
     private LiveAsrEngine asrEngine;
     private boolean asrOn = false;
     private final Runnable mHideCaptionRun = new Runnable() {
@@ -195,6 +199,17 @@ public class LivePlayActivity extends BaseActivity {
     private TextView tv_curr_time;
     private TextView tv_next_name;
     private TextView tv_next_time;
+    private TextView tv_remain;
+    private android.widget.LinearLayout ll_chips;
+    private TextView tv_chip_shift;
+    private TextView tv_chip_fps;
+    private TextView tv_chip_audio;
+    private TextView tv_chip_ip;
+    private android.widget.LinearLayout ll_prog;
+    private View v_prog_fill;
+    private View v_prog_rest;
+    private long curProgStartMs = 0;
+    private long curProgEndMs = 0;
     // Bottom Channel View - Variables
     private LiveEpgDateAdapter epgDateAdapter;
     private LiveEpgAdapter epgListAdapter;
@@ -329,6 +344,15 @@ public class LivePlayActivity extends BaseActivity {
         tv_curr_time = findViewById(R.id.tv_current_program_time);
         tv_curr_name = findViewById(R.id.tv_current_program_name);
         tv_next_time = findViewById(R.id.tv_next_program_time);
+        tv_remain = findViewById(R.id.tv_remain);
+        ll_chips = findViewById(R.id.ll_chips);
+        tv_chip_shift = findViewById(R.id.tv_chip_shift);
+        tv_chip_fps = findViewById(R.id.tv_chip_fps);
+        tv_chip_audio = findViewById(R.id.tv_chip_audio);
+        tv_chip_ip = findViewById(R.id.tv_chip_ip);
+        ll_prog = findViewById(R.id.ll_prog);
+        v_prog_fill = findViewById(R.id.v_prog_fill);
+        v_prog_rest = findViewById(R.id.v_prog_rest);
         tv_next_name = findViewById(R.id.tv_next_program_name);
 
         // EPG Info
@@ -832,10 +856,76 @@ public class LivePlayActivity extends BaseActivity {
         int style = Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0);
         if (ll_line1 != null) ll_line1.setVisibility(style == 1 ? View.GONE : View.VISIBLE);
         if (ll_line3 != null) ll_line3.setVisibility(style == 1 ? View.GONE : View.VISIBLE);
+        if (ll_chips != null) ll_chips.setVisibility(style == 1 ? View.GONE : View.VISIBLE);
+        refreshProgViews();
+    }
+
+    // 剩余播放 + 节目进度条（仅详细风格且有当前节目窗口时显示）
+    private void refreshProgViews() {
+        int style = Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0);
+        boolean has = curProgStartMs > 0 && curProgEndMs > curProgStartMs;
+        if (tv_remain != null) {
+            if (style == 2 && has) {
+                long remainMin = Math.max(0, (curProgEndMs - System.currentTimeMillis()) / 60000);
+                tv_remain.setText("剩余播放：" + (remainMin >= 60 ? (remainMin / 60) + "小时" + (remainMin % 60) + "分钟" : remainMin + "分钟"));
+                tv_remain.setVisibility(View.VISIBLE);
+            } else {
+                tv_remain.setVisibility(View.GONE);
+            }
+        }
+        if (ll_prog != null) {
+            if (style == 2 && has) {
+                long total = curProgEndMs - curProgStartMs;
+                int pct = (int) Math.max(0, Math.min(100, (System.currentTimeMillis() - curProgStartMs) * 100 / total));
+                if (v_prog_fill != null) {
+                    android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) v_prog_fill.getLayoutParams();
+                    lp.weight = pct;
+                    v_prog_fill.setLayoutParams(lp);
+                }
+                if (v_prog_rest != null) {
+                    android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) v_prog_rest.getLayoutParams();
+                    lp.weight = 100 - pct;
+                    v_prog_rest.setLayoutParams(lp);
+                }
+                ll_prog.setVisibility(View.VISIBLE);
+            } else {
+                ll_prog.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    // 信息栏标记行：可时移 / 帧率 / 声道 / IP 版本（取不到的自动隐藏）
+    private void updateInfoChips() {
+        if (tv_chip_fps == null) return;
+        float fps = currentFps();
+        if (fps > 0) {
+            tv_chip_fps.setText(Math.round(fps) + "FPS");
+            tv_chip_fps.setVisibility(View.VISIBLE);
+        } else {
+            tv_chip_fps.setVisibility(View.GONE);
+        }
+        int ch = currentAudioChannels();
+        if (ch > 0) {
+            tv_chip_audio.setText(channelsLabel(ch));
+            tv_chip_audio.setVisibility(View.VISIBLE);
+        } else {
+            tv_chip_audio.setVisibility(View.GONE);
+        }
+        boolean shift = Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true)
+                && currentLiveChannelItem != null && currentLiveChannelItem.getinclude_back();
+        tv_chip_shift.setText("可时移");
+        tv_chip_shift.setVisibility(shift ? View.VISIBLE : View.GONE);
+        if (currentIpVer != null && !currentIpVer.isEmpty()) {
+            tv_chip_ip.setText(currentIpVer);
+            tv_chip_ip.setVisibility(View.VISIBLE);
+        } else {
+            tv_chip_ip.setVisibility(View.GONE);
+        }
     }
 
     private void showChannelInfo() {
         applyLiveDisplaySettings();
+        updateInfoChips();
         // takagen99: Check if Touch Screen, show back button
         if (supportsTouch()) {
             mBack.setVisibility(View.VISIBLE);
@@ -1144,6 +1234,8 @@ public class LivePlayActivity extends BaseActivity {
         if (Hawk.get(HawkConfig.LIVE_HIDE_EPG, false))
             return;
         if (channel_Name.getChannelName() != null) {
+            curProgStartMs = 0;
+            curProgEndMs = 0;
             showChannelInfo();
             String savedEpgKey = channel_Name.getChannelName() + "_" + epgDateAdapter.getItem(epgDateAdapter.getSelectedIndex()).getDatePresented();
             if (hsEpg.containsKey(savedEpgKey)) {
@@ -1162,6 +1254,9 @@ public class LivePlayActivity extends BaseActivity {
                             if (Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0) == 2 && currInfo.desc != null && !currInfo.desc.isEmpty())
                                 currTitle = currTitle + " - " + currInfo.desc;
                             tv_curr_name.setText(currTitle);
+                            curProgStartMs = currInfo.startdateTime.getTime();
+                            curProgEndMs = currInfo.enddateTime.getTime();
+                            refreshProgViews();
                             if (size != arrayList.size() - 1) {
                                 tv_next_time.setText(((Epginfo) arrayList.get(size + 1)).start + " - " + ((Epginfo) arrayList.get(size + 1)).end);
                                 tv_next_name.setText(((Epginfo) arrayList.get(size + 1)).title);
@@ -1516,8 +1611,15 @@ public class LivePlayActivity extends BaseActivity {
                         }, 2000);
                         // takagen99 : Retrieve Video Resolution & Retrieve Video Duration
                         if (mVideoView.getVideoSize().length >= 2) {
-                            tv_size.setText(mVideoView.getVideoSize()[0] + " x " + mVideoView.getVideoSize()[1]);
+                            tv_size.setText(qualityLabel(mVideoView.getVideoSize()[0], mVideoView.getVideoSize()[1]));
                         }
+                        updateInfoChips();
+                        mHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                updateInfoChips();
+                            }
+                        }, 1500);
                         // Show SeekBar if it's a VOD (with duration)
                         int duration = (int) mVideoView.getDuration();
                         if (duration > 0) {
@@ -1541,6 +1643,8 @@ public class LivePlayActivity extends BaseActivity {
                         break;
                     case VideoView.STATE_ERROR:
                     case VideoView.STATE_PLAYBACK_COMPLETED:
+                        if (playState == VideoView.STATE_ERROR && currentLiveChannelItem != null)
+                            OpLog.log(mContext, "播放出错 " + currentLiveChannelItem.getChannelName());
                         mHandler.removeCallbacks(mConnectTimeoutChangeSourceRun);
                         mHandler.removeCallbacks(mConnectTimeoutReplayRun);
                         // 时移放完（仅 COMPLETED，错误仍走下面的自愈链）：按「时移设置」播下一个节目或返回直播
@@ -2307,12 +2411,29 @@ public class LivePlayActivity extends BaseActivity {
                         break;
                 }
                 break;
+            case 10://相关信息
+                switch (position) {
+                    case 0:
+                        showMediaInfo();
+                        break;
+                    case 1:
+                        showDeviceInfo();
+                        break;
+                    case 2:
+                        showAppInfo();
+                        break;
+                    case 3:
+                        showOpLog();
+                        break;
+                }
+                break;
         }
         mHandler.removeCallbacks(mHideSettingLayoutRun);
         mHandler.postDelayed(mHideSettingLayoutRun, 5000);
     }
 
     private void initLiveChannelList() {
+        OpLog.log(mContext, "进入直播页");
         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
         if (list.isEmpty()) {
             // 独立直播地址冷启动加载：没有点播接口时 ApiConfig 的频道列表永远为空，
@@ -2645,7 +2766,7 @@ public class LivePlayActivity extends BaseActivity {
     private void initLiveSettingGroupList() {
         // 按酷9的两级结构重组：线路选择 / 播放设置（比例+解码+超时+重连+倍速五段合一）/ 音轨选择 /
         // 分类管理 / 订阅管理 / 显示设置 / 偏好设置 / 界面设置 / 其他设置 / 更多管理
-        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "播放设置", "音轨选择", "分类管理", "订阅管理", "显示设置", "偏好设置", "界面设置", "其他设置", "更多管理"));
+        ArrayList<String> groupNames = new ArrayList<>(Arrays.asList("线路选择", "播放设置", "音轨选择", "分类管理", "订阅管理", "显示设置", "偏好设置", "界面设置", "其他设置", "更多管理", "相关信息"));
         ArrayList<ArrayList<String>> itemsArrayList = new ArrayList<>();
         ArrayList<String> sourceItems = new ArrayList<>();
         ArrayList<String> playItems = new ArrayList<>(Arrays.asList("解码方式", "画面比例", "超时换源", "断线重连", "播放倍速", "渲染类型", "RTSP通道", "时移设置", "回放设置"));
@@ -2656,6 +2777,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> uiItems = new ArrayList<>(Arrays.asList("本地视频", "本地音乐", "音频壁纸", "屏保"));
         ArrayList<String> otherItems = new ArrayList<>(Arrays.asList("AI字幕", "字幕翻译", "开始录制", "停止录制"));
         ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("解码配置", "应用设置", "退出直播"));
+        ArrayList<String> infoItems = new ArrayList<>(Arrays.asList("媒体信息", "设备信息", "APP信息", "操作日志"));
         itemsArrayList.add(sourceItems);
         itemsArrayList.add(playItems);
         itemsArrayList.add(new ArrayList<String>());
@@ -2666,6 +2788,7 @@ public class LivePlayActivity extends BaseActivity {
         itemsArrayList.add(uiItems);
         itemsArrayList.add(otherItems);
         itemsArrayList.add(manageItems);
+        itemsArrayList.add(infoItems);
 
         liveSettingGroupList.clear();
         for (int i = 0; i < groupNames.size(); i++) {
@@ -3096,25 +3219,296 @@ public class LivePlayActivity extends BaseActivity {
         }).show();
     }
 
+    // ===== 相关信息（仿酷9）：媒体信息按信息面板风格分三档（简洁/标准/详细），地址行点击复制到剪贴板 =====
     private void showMediaInfo() {
         if (currentLiveChannelItem == null) return;
-        StringBuilder sb = new StringBuilder();
-        sb.append("频道：").append(currentLiveChannelItem.getChannelName()).append("\n");
-        if (currentChannelGroupIndex >= 0 && currentChannelGroupIndex < liveChannelGroupList.size())
-            sb.append("分组：").append(liveChannelGroupList.get(currentChannelGroupIndex).getGroupName()).append("\n");
-        sb.append("地址：").append(currentLiveChannelItem.getUrl()).append("\n");
+        int style = Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0);
+        java.util.List<String[]> rows = new java.util.ArrayList<>();
+        String playUrl = currentPlayUrl != null && !currentPlayUrl.isEmpty() ? currentPlayUrl : currentLiveChannelItem.getUrl();
+        String[] decodeNames = {"系统播放器", "IJK硬解", "IJK软解", "EXO硬解", "EXO软解", "MPV硬解", "MPV软解", "自动"};
+        String[] scaleNames = {"默认", "16:9", "4:3", "填充", "原始", "裁剪", "电影"};
+        rows.add(new String[]{"频道名称", currentLiveChannelItem.getChannelName()});
+        if (style != 1) {
+            int num = currentChannelNumber();
+            if (num > 0) rows.add(new String[]{"频道序号", "" + num});
+            if (currentChannelGroupIndex >= 0 && currentChannelGroupIndex < liveChannelGroupList.size())
+                rows.add(new String[]{"分组名称", liveChannelGroupList.get(currentChannelGroupIndex).getGroupName()});
+        }
+        rows.add(new String[]{"解码方式", decodeNames[clampIdx(livePlayerManager.getLivePlayerType(), decodeNames.length)]});
+        if (style != 1)
+            rows.add(new String[]{"画面比例", scaleNames[clampIdx(livePlayerManager.getLivePlayerScale(), scaleNames.length)]});
+        rows.add(new String[]{"频道地址", playUrl, "1"});
+        int vw = 0, vh = 0;
         try {
             int[] size = mVideoView.getVideoSize();
-            if (size != null && size.length >= 2 && size[0] > 0)
-                sb.append("分辨率：").append(size[0]).append(" x ").append(size[1]).append("\n");
-        } catch (Throwable th) {
+            if (size != null && size.length >= 2) {
+                vw = size[0];
+                vh = size[1];
+            }
+        } catch (Throwable ignored) {
         }
-        sb.append("线路：").append(currentLiveChannelItem.getSourceIndex() + 1).append("/").append(currentLiveChannelItem.getSourceNum());
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("媒体信息")
-                .setMessage(sb.toString())
-                .setPositiveButton("确定", null)
-                .show();
+        if (vw > 0) rows.add(new String[]{"视频质量", vw + "x" + vh});
+        float fps = currentFps();
+        if (style != 1 && fps > 0) rows.add(new String[]{"视频帧率", Math.round(fps) + "FPS"});
+        if (style == 2) {
+            String bitrate = currentBitrate();
+            if (bitrate != null) rows.add(new String[]{"视频码率", bitrate});
+            String vc = currentVideoCodec();
+            if (vc != null) rows.add(new String[]{"视频编码", vc});
+            String ac = currentAudioCodec();
+            if (ac != null) rows.add(new String[]{"音频编码", ac});
+            rows.add(new String[]{"视频解码", currentVideoDecoderLabel()});
+            if (ac != null) rows.add(new String[]{"音频解码", ac});
+            int ch = currentAudioChannels();
+            if (ch > 0) rows.add(new String[]{"声道信息", channelsLabel(ch)});
+            String ua = currentPlayHeaders == null ? null : currentPlayHeaders.get("User-Agent");
+            rows.add(new String[]{"用户代理", ua == null ? "" : ua});
+            rows.add(new String[]{"请求参数", currentPlayHeaders == null ? "" : currentPlayHeaders.toString()});
+            rows.add(new String[]{"请求地址", playUrl, "1"});
+        }
+        new LiveInfoDialog(this, "媒体信息", rows).show();
+    }
+
+    private void showDeviceInfo() {
+        java.util.List<String[]> rows = new java.util.ArrayList<>();
+        rows.add(new String[]{"品牌", android.os.Build.BRAND});
+        rows.add(new String[]{"型号", android.os.Build.MODEL});
+        rows.add(new String[]{"系统版本", "Android " + android.os.Build.VERSION.RELEASE + "（API " + android.os.Build.VERSION.SDK_INT + "）"});
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        rows.add(new String[]{"分辨率", dm.widthPixels + "x" + dm.heightPixels});
+        String abi = "";
+        try {
+            abi = android.os.Build.SUPPORTED_ABIS[0];
+        } catch (Throwable ignored) {
+        }
+        rows.add(new String[]{"CPU架构", abi});
+        rows.add(new String[]{"CPU核心", "" + Runtime.getRuntime().availableProcessors()});
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            if (am != null) {
+                am.getMemoryInfo(mi);
+                rows.add(new String[]{"总内存", String.format(java.util.Locale.US, "%.2f GB", mi.totalMem / 1073741824.0)});
+                rows.add(new String[]{"可用内存", String.format(java.util.Locale.US, "%.2f GB", mi.availMem / 1073741824.0)});
+            }
+        } catch (Throwable ignored) {
+        }
+        new LiveInfoDialog(this, "设备信息", rows).show();
+    }
+
+    private void showAppInfo() {
+        java.util.List<String[]> rows = new java.util.ArrayList<>();
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            rows.add(new String[]{"应用名称", getPackageManager().getApplicationLabel(getApplicationInfo()).toString()});
+            rows.add(new String[]{"版本", pi.versionName});
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            rows.add(new String[]{"版本号", "" + code});
+            rows.add(new String[]{"包名", getPackageName()});
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault());
+            rows.add(new String[]{"安装时间", fmt.format(new java.util.Date(pi.firstInstallTime))});
+            rows.add(new String[]{"更新时间", fmt.format(new java.util.Date(pi.lastUpdateTime))});
+        } catch (Throwable ignored) {
+        }
+        new LiveInfoDialog(this, "APP信息", rows).show();
+    }
+
+    private void showOpLog() {
+        String text = OpLog.read(mContext);
+        new LiveInfoDialog(this, "操作日志", text.isEmpty() ? "暂无日志" : text).show();
+    }
+
+    private int currentChannelNumber() {
+        try {
+            if (currentChannelGroupIndex >= 0 && currentChannelGroupIndex < liveChannelGroupList.size()) {
+                java.util.ArrayList<LiveChannelItem> channels = liveChannelGroupList.get(currentChannelGroupIndex).getLiveChannels();
+                for (int i = 0; i < channels.size(); i++) {
+                    if (channels.get(i) == currentLiveChannelItem) return i + 1;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
+    private AbstractPlayer currentPlayer() {
+        try {
+            return mVideoView == null ? null : mVideoView.getMediaPlayer();
+        } catch (Throwable th) {
+            return null;
+        }
+    }
+
+    private float currentFps() {
+        AbstractPlayer p = currentPlayer();
+        try {
+            if (p instanceof MpvPlayer) {
+                Double f = ((MpvPlayer) p).getPropDouble("estimated-vf-fps");
+                if (f != null && f > 0) return f.floatValue();
+                Double f2 = ((MpvPlayer) p).getPropDouble("container-fps");
+                if (f2 != null && f2 > 0) return f2.floatValue();
+            } else if (p instanceof EXOmPlayer) {
+                androidx.media3.common.Format f = ((EXOmPlayer) p).getVideoFormat();
+                if (f != null && f.frameRate > 0) return f.frameRate;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
+    private String currentBitrate() {
+        AbstractPlayer p = currentPlayer();
+        try {
+            if (p instanceof MpvPlayer) {
+                Double b = ((MpvPlayer) p).getPropDouble("video-bitrate");
+                if (b != null && b > 0)
+                    return String.format(java.util.Locale.US, "%.2f Mbps", b / 1000000.0);
+            } else if (p instanceof EXOmPlayer) {
+                androidx.media3.common.Format f = ((EXOmPlayer) p).getVideoFormat();
+                if (f != null) {
+                    int br = f.averageBitrate > 0 ? f.averageBitrate : f.peakBitrate;
+                    if (br > 0) return String.format(java.util.Locale.US, "%.2f Mbps", br / 1000000.0);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private String currentVideoCodec() {
+        AbstractPlayer p = currentPlayer();
+        try {
+            if (p instanceof MpvPlayer) {
+                return videoCodecLabel(((MpvPlayer) p).getPropString("video-codec"));
+            } else if (p instanceof EXOmPlayer) {
+                androidx.media3.common.Format f = ((EXOmPlayer) p).getVideoFormat();
+                if (f != null) return videoCodecLabel(f.codecs != null ? f.codecs : f.sampleMimeType);
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private String currentAudioCodec() {
+        AbstractPlayer p = currentPlayer();
+        try {
+            if (p instanceof MpvPlayer) {
+                String c = ((MpvPlayer) p).getPropString("audio-codec");
+                return c == null || c.isEmpty() ? null : c;
+            } else if (p instanceof EXOmPlayer) {
+                androidx.media3.common.Format f = ((EXOmPlayer) p).getAudioFormat();
+                if (f != null) return audioCodecLabel(f.codecs != null ? f.codecs : f.sampleMimeType);
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private int currentAudioChannels() {
+        AbstractPlayer p = currentPlayer();
+        try {
+            if (p instanceof MpvPlayer) {
+                Integer ch = ((MpvPlayer) p).getPropInt("audio-params/channel-count");
+                if (ch != null && ch > 0) return ch;
+            } else if (p instanceof EXOmPlayer) {
+                androidx.media3.common.Format f = ((EXOmPlayer) p).getAudioFormat();
+                if (f != null && f.channelCount > 0) return f.channelCount;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
+    }
+
+    private static String channelsLabel(int ch) {
+        if (ch == 1) return "单声道";
+        if (ch == 2) return "立体声";
+        if (ch == 6) return "5.1声道";
+        if (ch == 8) return "7.1声道";
+        return ch + "声道";
+    }
+
+    private static String videoCodecLabel(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        String c = raw.toLowerCase(java.util.Locale.US);
+        if (c.contains("hevc") || c.contains("h265") || c.contains("265")) return "H.265";
+        if (c.contains("h264") || c.contains("avc")) return "H.264";
+        if (c.contains("av1")) return "AV1";
+        if (c.contains("vp9")) return "VP9";
+        if (c.contains("vp8")) return "VP8";
+        if (c.contains("mpeg2")) return "MPEG-2";
+        if (c.contains("mpeg4")) return "MPEG-4";
+        return raw;
+    }
+
+    private static String audioCodecLabel(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        String c = raw.toLowerCase(java.util.Locale.US);
+        if (c.contains("aac") || c.contains("mp4a")) return "AAC";
+        if (c.contains("eac3") || c.contains("ec-3")) return "E-AC-3";
+        if (c.contains("ac3") || c.contains("ac-3")) return "AC-3";
+        if (c.contains("dts")) return "DTS";
+        if (c.contains("mp3")) return "MP3";
+        if (c.contains("mp2") || c.contains("mpeg")) return "MP2";
+        if (c.contains("opus")) return "Opus";
+        if (c.contains("flac")) return "FLAC";
+        return raw;
+    }
+
+    private String currentVideoDecoderLabel() {
+        int type = livePlayerManager.getLivePlayerType();
+        if (type == 5) {
+            AbstractPlayer p = currentPlayer();
+            if (p instanceof MpvPlayer) {
+                String hw = ((MpvPlayer) p).getPropString("hwdec-current");
+                return hw == null || hw.isEmpty() || "no".equals(hw) ? "软解" : "MediaCodec";
+            }
+            return "MediaCodec";
+        }
+        if (type == 2 || type == 4 || type == 6) return "软解";
+        return "MediaCodec";
+    }
+
+    private static String qualityLabel(int w, int h) {
+        if (h >= 2160 || w >= 3840) return "4K";
+        if (h >= 1080 || w >= 1920) return "FHD";
+        if (h >= 720 || w >= 1280) return "HD";
+        return "SD";
+    }
+
+    // 记录当前播放地址的 IP 版本（字面量同步判定，域名走后台 DNS）：供信息栏 IPV4/IPV6 标记用
+    private void notePlayIp(final String url) {
+        currentIpVer = "";
+        try {
+            String host = android.net.Uri.parse(url).getHost();
+            if (host == null || host.isEmpty()) return;
+            if (host.contains(":")) {
+                currentIpVer = "IPV6";
+                return;
+            }
+            if (host.matches("[0-9.]+")) {
+                currentIpVer = "IPV4";
+                return;
+            }
+            final String domain = host;
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        java.net.InetAddress addr = java.net.InetAddress.getByName(domain);
+                        final String ver = addr instanceof java.net.Inet6Address ? "IPV6" : "IPV4";
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentIpVer = ver;
+                                updateInfoChips();
+                            }
+                        });
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }).start();
+        } catch (Throwable ignored) {
+        }
     }
 
     // 屏保：3 分钟无操作且正在播放、无面板打开时显示（动态=卡片游走，静态=居中）
@@ -3266,9 +3660,14 @@ public class LivePlayActivity extends BaseActivity {
     // 播放地址分发：直链直接播，非直链（网页源）先嗅探出真实流地址再播
     private void playChannelUrl(final String url) {
         stopLiveSniff();
+        if (currentLiveChannelItem != null)
+            OpLog.log(mContext, "播放 " + currentLiveChannelItem.getChannelName());
         if (LiveSniffer.isDirectUrl(url)) {
             currentPlayUrl = url;
-            mVideoView.setUrl(url, setPlayHeaders(url));
+            java.util.Map<String, String> headers = setPlayHeaders(url);
+            currentPlayHeaders = headers;
+            notePlayIp(url);
+            mVideoView.setUrl(url, headers);
             mVideoView.start();
             restartAsrIfOn();
             return;
@@ -3280,6 +3679,8 @@ public class LivePlayActivity extends BaseActivity {
             @Override
             public void onFound(String streamUrl, java.util.Map<String, String> headers) {
                 currentPlayUrl = streamUrl;
+                currentPlayHeaders = headers;
+                notePlayIp(streamUrl);
                 mVideoView.setUrl(streamUrl, headers);
                 mVideoView.start();
                 restartAsrIfOn();
@@ -3289,7 +3690,10 @@ public class LivePlayActivity extends BaseActivity {
             public void onFail() {
                 Toast.makeText(mContext, "解析失败，尝试直接播放", Toast.LENGTH_SHORT).show();
                 currentPlayUrl = url;
-                mVideoView.setUrl(url, setPlayHeaders(url));
+                java.util.Map<String, String> headers = setPlayHeaders(url);
+                currentPlayHeaders = headers;
+                notePlayIp(url);
+                mVideoView.setUrl(url, headers);
                 mVideoView.start();
                 restartAsrIfOn();
             }

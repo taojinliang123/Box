@@ -390,6 +390,34 @@ public class MpvPlayer extends AbstractPlayer implements MPVLib.EventObserver {
 
     // ---- 轨道（与 IjkmPlayer 同形：getTrackInfo + setTrack(trackId)） ----
 
+    // 供媒体信息弹窗读取流参数（未就绪/失败返回 null）
+    public String getPropString(String name) {
+        if (!mCreated) return null;
+        try {
+            return MPVLib.INSTANCE.getPropertyString(name);
+        } catch (Throwable th) {
+            return null;
+        }
+    }
+
+    public Integer getPropInt(String name) {
+        if (!mCreated) return null;
+        try {
+            return MPVLib.INSTANCE.getPropertyInt(name);
+        } catch (Throwable th) {
+            return null;
+        }
+    }
+
+    public Double getPropDouble(String name) {
+        if (!mCreated) return null;
+        try {
+            return MPVLib.INSTANCE.getPropertyDouble(name);
+        } catch (Throwable th) {
+            return null;
+        }
+    }
+
     public TrackInfo getTrackInfo() {
         if (!mCreated) return null;
         try {

@@ -9,6 +9,7 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 
 import androidx.annotation.NonNull;
+import androidx.media3.common.Format;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
@@ -131,6 +132,15 @@ public class ExoMediaPlayer extends AbstractPlayer implements Player.Listener {
 
         mMediaPlayer.addListener(this);
         mMediaSourceHelper.clearSocksProxy();
+    }
+
+    // 供媒体信息弹窗读取当前流格式（未就绪返回 null）
+    public Format getVideoFormat() {
+        return mMediaPlayer == null ? null : mMediaPlayer.getVideoFormat();
+    }
+
+    public Format getAudioFormat() {
+        return mMediaPlayer == null ? null : mMediaPlayer.getAudioFormat();
     }
 
     public DefaultTrackSelector getTrackSelector() {
