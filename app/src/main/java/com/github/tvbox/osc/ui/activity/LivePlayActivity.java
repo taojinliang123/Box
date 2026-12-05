@@ -3733,7 +3733,15 @@ public class LivePlayActivity extends BaseActivity {
         new LiveSearchDialog(LivePlayActivity.this, liveChannelGroupList, new LiveSearchDialog.OnSelectListener() {
             @Override
             public void onSelect(int groupIndex, int channelIndex) {
-                playChannel(groupIndex, channelIndex, false);
+                // 与列表内点选保持一致：跨组先切组（selectChannelGroup 内含密码组拦截与列表数据加载），
+                // 同组走 clickLiveChannel；两种路径都会播放并把分组/频道选中态同步到列表
+                if (groupIndex != liveChannelGroupAdapter.getSelectedGroupIndex()) {
+                    selectChannelGroup(groupIndex, true, channelIndex);
+                } else {
+                    clickLiveChannel(channelIndex);
+                    mGroupGridView.scrollToPosition(groupIndex);
+                    mChannelGridView.scrollToPosition(channelIndex);
+                }
             }
         }).show();
     }

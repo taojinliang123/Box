@@ -17,6 +17,7 @@ import androidx.annotation.NonNull;
 import com.github.tvbox.osc.R;
 import com.github.tvbox.osc.bean.LiveChannelGroup;
 import com.github.tvbox.osc.bean.LiveChannelItem;
+import com.github.tvbox.osc.util.PinyinInitials;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -37,6 +38,9 @@ public class LiveSearchDialog extends BaseDialog {
         int groupIndex;
         int channelIndex;
         String text;
+        String lowerText;   // 名字+组名的小写（原文匹配）
+        String initials;    // 频道名拼音首字母（如 湖南卫视 -> hnws）
+        String numStr;      // 频道号（纯数字关键词时按号匹配）
     }
 
     private final List<Hit> allHits = new ArrayList<>();
@@ -59,6 +63,9 @@ public class LiveSearchDialog extends BaseDialog {
                 hit.groupIndex = g;
                 hit.channelIndex = c;
                 hit.text = item.getChannelName() + "（" + group.getGroupName() + "）";
+                hit.lowerText = hit.text.toLowerCase(Locale.ROOT);
+                hit.initials = PinyinInitials.of(item.getChannelName());
+                hit.numStr = String.valueOf(item.getChannelNum());
                 allHits.add(hit);
             }
         }
@@ -94,9 +101,13 @@ public class LiveSearchDialog extends BaseDialog {
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 String keyword = s.toString().trim().toLowerCase(Locale.ROOT);
+                boolean numKeyword = isAllDigits(keyword);
                 shownHits.clear();
                 for (Hit hit : allHits) {
-                    if (keyword.isEmpty() || hit.text.toLowerCase(Locale.ROOT).contains(keyword)) {
+                    if (keyword.isEmpty()
+                            || hit.lowerText.contains(keyword)
+                            || hit.initials.contains(keyword)
+                            || (numKeyword && hit.numStr.contains(keyword))) {
                         shownHits.add(hit);
                     }
                 }
@@ -108,5 +119,13 @@ public class LiveSearchDialog extends BaseDialog {
             }
         });
         input.requestFocus();
+    }
+
+    private static boolean isAllDigits(String s) {
+        if (s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            if (!Character.isDigit(s.charAt(i))) return false;
+        }
+        return true;
     }
 }
