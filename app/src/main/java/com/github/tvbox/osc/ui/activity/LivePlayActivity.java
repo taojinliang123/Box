@@ -600,10 +600,10 @@ public class LivePlayActivity extends BaseActivity {
                             playNext();
                         break;
                     case KeyEvent.KEYCODE_DPAD_LEFT:
-                        onLeftRightAction(-1);
+                        onKeySeek(-1, event.getRepeatCount());
                         break;
                     case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        onLeftRightAction(1);
+                        onKeySeek(1, event.getRepeatCount());
                         break;
                     case KeyEvent.KEYCODE_DPAD_CENTER:
                     case KeyEvent.KEYCODE_ENTER:
@@ -1441,14 +1441,14 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     // 左右方向动作分发（遥控器左右键与触屏左右滑共用，direction<0 左/后退，>0 右/前进）：
-    // 时移开启且当前流支持时移（已备好的 DVR 窗口，isVOD）→ 时移快退/快进 30 秒；
+    // 时移开启且当前流支持时移（已备好的 DVR 窗口，isVOD）→ 按 stepMs 时移快退/快进；
     // 时移关闭、或源不支持时移 → 换源（左=上一源，右=下一源）。仿酷9 偏好说明。
-    private void onLeftRightAction(int direction) {
+    private void onLeftRightAction(int direction, long stepMs) {
         if (Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && isVOD && mVideoView != null) {
             long duration = mVideoView.getDuration();
             long pos = mVideoView.getCurrentPosition();
             if (duration > 0 && pos >= 0) {
-                long target = pos + direction * 30000L;
+                long target = pos + direction * stepMs;
                 if (target < 0) target = 0;
                 if (target > duration) target = duration;
                 mVideoView.seekTo((int) target);
@@ -1460,6 +1460,18 @@ public class LivePlayActivity extends BaseActivity {
             playNextSource();
         else
             playPreSource();
+    }
+
+    private long lastKeySeekMs = 0;
+
+    // 遥控器左右键：按一次走 15 秒；长按连发（repeatCount 递增）时 200ms 节流防 seek 轰炸，
+    // 步长随连发递增 15→30→60 秒，越按越快（仿酷9 长按快速时移）。换源模式下连发同样受节流保护。
+    private void onKeySeek(int direction, int repeatCount) {
+        long now = System.currentTimeMillis();
+        if (repeatCount > 0 && now - lastKeySeekMs < 200) return;
+        lastKeySeekMs = now;
+        long step = 15000L * (1 << Math.min(repeatCount / 10, 2));
+        onLeftRightAction(direction, step);
     }
 
     public void playPreSource() {
@@ -1709,7 +1721,7 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void changeSource(int direction) {
-                onLeftRightAction(direction);
+                onLeftRightAction(direction, 15000L);
             }
         });
         controller.setCanChangePosition(false);
