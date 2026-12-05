@@ -76,6 +76,7 @@ import com.github.tvbox.osc.ui.dialog.LivePasswordDialog;
 import com.github.tvbox.osc.util.EpgUtil;
 import com.github.tvbox.osc.util.EpgXmltv;
 import com.github.tvbox.osc.util.FastClickCheckUtil;
+import com.github.tvbox.osc.util.BackupUtil;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HawkUtils;
 import com.github.tvbox.osc.util.JavaUtil;
@@ -2823,9 +2824,15 @@ public class LivePlayActivity extends BaseActivity {
                         showDecodeConfigDialog();
                         break;
                     case 1:
-                        startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+                        doBackupConfig();
                         break;
                     case 2:
+                        doRestoreConfig();
+                        break;
+                    case 3:
+                        startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+                        break;
+                    case 4:
                         finish();
                         break;
                 }
@@ -3195,7 +3202,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> personalItems = new ArrayList<>(Arrays.asList("解码记忆", "换台反转", "时移回看", "轨道记忆", "快速退出", "开机自启"));
         ArrayList<String> uiItems = new ArrayList<>(Arrays.asList("本地视频", "本地音乐", "音频壁纸", "屏保"));
         ArrayList<String> otherItems = new ArrayList<>(Arrays.asList("AI字幕", "字幕翻译", "开始录制", "停止录制"));
-        ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("解码配置", "应用设置", "退出直播"));
+        ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("解码配置", "备份配置", "恢复配置", "应用设置", "退出直播"));
         ArrayList<String> infoItems = new ArrayList<>(Arrays.asList("媒体信息", "设备信息", "APP信息", "操作日志"));
         itemsArrayList.add(sourceItems);
         itemsArrayList.add(playItems);
@@ -3441,6 +3448,78 @@ public class LivePlayActivity extends BaseActivity {
         hsEpg.clear();
         getEpg(new Date());
         Toast.makeText(LivePlayActivity.this, "EPG 已切换", Toast.LENGTH_SHORT).show();
+    }
+
+    // 备份配置：全部设置（订阅/偏好/各种记忆）打成 JSON 放 /sdcard/Box/backup/，换包名/换设备靠它搬家
+    private void doBackupConfig() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String path = BackupUtil.backup(mContext);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(mContext, path != null ? "已备份到 " + path : "备份失败：请先在订阅管理里授予存储权限", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // 恢复配置：列出已有备份（新到旧），选一个写回全部设置，完成后自动重启生效
+    private void doRestoreConfig() {
+        final java.util.List<java.io.File> files = BackupUtil.listBackups();
+        if (files.isEmpty()) {
+            Toast.makeText(mContext, "未找到备份文件（/sdcard/Box/backup/）", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] names = new String[files.size()];
+        for (int i = 0; i < files.size(); i++) {
+            names[i] = files.get(i).getName().replace("backup_", "备份 ").replace(".json", "").replace("_", " ");
+        }
+        new LiveOptionDialog(this, "选择备份恢复", names, 0, new LiveOptionDialog.OnSelectListener() {
+            @Override
+            public void onSelect(final int index) {
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final boolean ok = BackupUtil.restore(mContext, files.get(index));
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (ok) {
+                                    restartAfterRestore();
+                                } else {
+                                    Toast.makeText(mContext, "恢复失败：备份文件损坏或无存储权限", Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    }
+                }).start();
+            }
+        }).show();
+    }
+
+    // 恢复后重启应用让全部设置重新加载（定时拉起新进程后自杀）
+    private void restartAfterRestore() {
+        Toast.makeText(mContext, "恢复完成，正在重启", Toast.LENGTH_SHORT).show();
+        mHandler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                        int flags = android.os.Build.VERSION.SDK_INT >= 23 ? android.app.PendingIntent.FLAG_IMMUTABLE : 0;
+                        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(LivePlayActivity.this, 0, launch, flags);
+                        android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                        if (am != null) am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pi);
+                    }
+                } catch (Throwable ignored) {
+                }
+                android.os.Process.killProcess(android.os.Process.myPid());
+            }
+        }, 600);
     }
 
     // 更多管理：解码配置（仿酷9：IJK / EXO / MPV 各一份详细参数，改完下次播放生效）
