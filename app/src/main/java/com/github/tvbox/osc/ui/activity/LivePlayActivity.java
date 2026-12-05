@@ -414,6 +414,11 @@ public class LivePlayActivity extends BaseActivity {
                 mHandler.removeCallbacks(mHideChannelInfoRun);
                 mHandler.postDelayed(mHideChannelInfoRun, 6000);
 
+                if (is24hShiftBar()) {
+                    if (mCurrentTime != null)
+                        mCurrentTime.setText(hmsText(System.currentTimeMillis() - 86400000L + progress * 1000L));
+                    return;
+                }
                 long duration = mVideoView.getDuration();
                 long newPosition = (duration * progress) / seekBar.getMax();
                 if (mCurrentTime != null)
@@ -428,6 +433,10 @@ public class LivePlayActivity extends BaseActivity {
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
                 mIsDragging = false;
+                if (is24hShiftBar()) {
+                    commitShiftMoment(System.currentTimeMillis() - 86400000L + seekBar.getProgress() * 1000L);
+                    return;
+                }
                 long duration = mVideoView.getDuration();
                 long newPosition = (duration * seekBar.getProgress()) / seekBar.getMax();
                 mVideoView.seekTo((int) newPosition);
@@ -443,9 +452,13 @@ public class LivePlayActivity extends BaseActivity {
                     }
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
                     mIsDragging = false;
-                    long duration = mVideoView.getDuration();
-                    long newPosition = (duration * mSeekBar.getProgress()) / mSeekBar.getMax();
-                    mVideoView.seekTo((int) newPosition);
+                    if (is24hShiftBar()) {
+                        commitShiftMoment(System.currentTimeMillis() - 86400000L + mSeekBar.getProgress() * 1000L);
+                    } else {
+                        long duration = mVideoView.getDuration();
+                        long newPosition = (duration * mSeekBar.getProgress()) / mSeekBar.getMax();
+                        mVideoView.seekTo((int) newPosition);
+                    }
                 }
                 return false;
             }
@@ -1080,24 +1093,36 @@ public class LivePlayActivity extends BaseActivity {
 
             // takagen99 : Update SeekBar
             if (mVideoView != null & !mIsDragging) {
-                int currentPosition = (int) mVideoView.getCurrentPosition();
-                if (isShiftSeekMode()) {
-                    mCurrentTime.setText(shiftTimeText(currentPosition, mVideoView.getDuration()));
+                if (is24hShiftBar()) {
+                    // 24 小时时移条：范围固定最近 24 小时，拇指 = 当前观看时刻在其中的位置，右端 = 此刻
+                    long nowMs = System.currentTimeMillis();
+                    long dur24 = mVideoView.getDuration();
+                    long pos24 = mVideoView.getCurrentPosition();
+                    long moment = isTvodShift ? tvodStartMs + pos24 : (dur24 > 0 ? nowMs - Math.max(0, dur24 - pos24) : nowMs);
+                    if (mSeekBar.getMax() != 86400) mSeekBar.setMax(86400);
+                    mSeekBar.setProgress((int) Math.max(0, Math.min(86400, (moment - (nowMs - 86400000L)) / 1000)));
+                    mCurrentTime.setText(hmsText(moment));
+                    mTotalTime.setText(hmsText(nowMs));
                 } else {
-                    mCurrentTime.setText(stringForTimeVod(currentPosition));
-                }
-                // 时移（直播拖动回看）时窗口随真实时间增长/滑动：max 只在 PREPARED 定过一次会冻住，
-                // 每秒同步一次，进度条 100% 点始终对应当前直播边缘（回看定长窗口 duration 不变，无副作用）
-                if (isVOD) {
-                    int durationNow = (int) mVideoView.getDuration();
-                    if (durationNow > 0 && durationNow != mSeekBar.getMax()) {
-                        mSeekBar.setMax(durationNow);
-                        if (!isShiftSeekMode()) mTotalTime.setText(stringForTimeVod(durationNow));
+                    int currentPosition = (int) mVideoView.getCurrentPosition();
+                    if (isShiftSeekMode()) {
+                        mCurrentTime.setText(shiftTimeText(currentPosition, mVideoView.getDuration()));
+                    } else {
+                        mCurrentTime.setText(stringForTimeVod(currentPosition));
                     }
-                    // 时移时右端是直播边缘时刻：窗口滑动时总长不变也要每秒跟着走
-                    if (isShiftSeekMode() && durationNow > 0) mTotalTime.setText(shiftEdgeText(durationNow));
+                    // 时移（直播拖动回看）时窗口随真实时间增长/滑动：max 只在 PREPARED 定过一次会冻住，
+                    // 每秒同步一次，进度条 100% 点始终对应当前直播边缘（回看定长窗口 duration 不变，无副作用）
+                    if (isVOD) {
+                        int durationNow = (int) mVideoView.getDuration();
+                        if (durationNow > 0 && durationNow != mSeekBar.getMax()) {
+                            mSeekBar.setMax(durationNow);
+                            if (!isShiftSeekMode()) mTotalTime.setText(stringForTimeVod(durationNow));
+                        }
+                        // 时移时右端是直播边缘时刻：窗口滑动时总长不变也要每秒跟着走
+                        if (isShiftSeekMode() && durationNow > 0) mTotalTime.setText(shiftEdgeText(durationNow));
+                    }
+                    mSeekBar.setProgress(currentPosition);
                 }
-                mSeekBar.setProgress(currentPosition);
             }
             updatePlaybackBadge();
         }
@@ -1115,18 +1140,50 @@ public class LivePlayActivity extends BaseActivity {
         return System.currentTimeMillis() - Math.max(0, durationMs - positionMs);
     }
 
-    private String shiftTimeText(long positionMs, long durationMs) {
+    private String hmsText(long epochMs) {
         SimpleDateFormat f = new SimpleDateFormat("HH:mm:ss", Locale.ENGLISH);
         f.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
-        return f.format(new Date(shiftWallTime(positionMs, durationMs)));
+        return f.format(new Date(epochMs));
+    }
+
+    private String shiftTimeText(long positionMs, long durationMs) {
+        return hmsText(shiftWallTime(positionMs, durationMs));
     }
 
     // 直播边缘（窗口最新处）的墙钟时刻：TVOD 是窗口结束点，引擎窗口的边缘就是此刻
     private String shiftEdgeText(long durationMs) {
-        SimpleDateFormat f = new SimpleDateFormat("HH:mm:ss", Locale.ENGLISH);
-        f.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
         long edge = isTvodShift ? tvodStartMs + durationMs : System.currentTimeMillis();
-        return f.format(new Date(edge));
+        return hmsText(edge);
+    }
+
+    // 24 小时时移条模式：源支持 playseek（PLTV）且时移开着、又不在回看定长窗口里。
+    // 这类源服务端留有最长 24 小时的窗口，进度条按最近 24 小时出，不依赖引擎报的 duration
+    // （IJK/系统播放器放直播时 duration 常报 0，条永远出不来——这就是「时移没有进度条」的原因）
+    private boolean is24hShiftBar() {
+        return !isSHIYI && Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && playseekCapable();
+    }
+
+    // 24 小时条的提交：目标时刻在已加载窗口内就内部 seek，早于窗口起点就换 TVOD 长窗口，拖到最右回直播
+    private void commitShiftMoment(long targetMoment) {
+        long nowMs = System.currentTimeMillis();
+        if (targetMoment >= nowMs - 5000) {
+            if (isTvodShift) returnToLive();
+            return;
+        }
+        if (isTvodShift) {
+            if (targetMoment >= tvodStartMs) {
+                mVideoView.seekTo((int) (targetMoment - tvodStartMs));
+            } else {
+                playTvodShift(targetMoment);
+            }
+            return;
+        }
+        long dur = mVideoView.getDuration();
+        if (dur > 0 && targetMoment >= nowMs - dur) {
+            mVideoView.seekTo((int) (targetMoment - (nowMs - dur)));
+        } else {
+            playTvodShift(targetMoment);
+        }
     }
 
     // 是否处于时移状态（可拖窗口的直播流且离直播边缘超过 30 秒，与角标显示条件一致）
@@ -1890,7 +1947,11 @@ public class LivePlayActivity extends BaseActivity {
         if (target < minTarget) target = minTarget;
         if (target > duration) target = duration;
         keyScrubTargetMs = target;
-        if (mSeekBar != null && duration > 0) {
+        if (mSeekBar != null && is24hShiftBar()) {
+            if (mSeekBar.getMax() != 86400) mSeekBar.setMax(86400);
+            long moment = shiftWallTime(target, duration);
+            mSeekBar.setProgress((int) Math.max(0, Math.min(86400, (moment - (System.currentTimeMillis() - 86400000L)) / 1000)));
+        } else if (mSeekBar != null && duration > 0) {
             if (mSeekBar.getMax() != (int) duration) mSeekBar.setMax((int) duration);
             mSeekBar.setProgress((int) Math.max(0, target));
         }
@@ -2109,10 +2170,21 @@ public class LivePlayActivity extends BaseActivity {
                         if (duration > 0) {
                             isVOD = true;
                             llSeekBar.setVisibility(View.VISIBLE);
-                            mSeekBar.setProgress(10);
-                            mSeekBar.setMax(duration);
-                            mSeekBar.setProgress(0);
-                            mTotalTime.setText(isShiftSeekMode() ? shiftEdgeText(duration) : stringForTimeVod(duration));
+                            if (is24hShiftBar()) {
+                                mSeekBar.setMax(86400);
+                                mTotalTime.setText(hmsText(System.currentTimeMillis()));
+                            } else {
+                                mSeekBar.setProgress(10);
+                                mSeekBar.setMax(duration);
+                                mSeekBar.setProgress(0);
+                                mTotalTime.setText(isShiftSeekMode() ? shiftEdgeText(duration) : stringForTimeVod(duration));
+                            }
+                        } else if (is24hShiftBar()) {
+                            // 引擎不报 duration（IJK/系统播直播常见）：24 小时时移条照样出，靠 TVOD 落点
+                            isVOD = false;
+                            llSeekBar.setVisibility(View.VISIBLE);
+                            mSeekBar.setMax(86400);
+                            mTotalTime.setText(hmsText(System.currentTimeMillis()));
                         } else {
                             isVOD = false;
                             llSeekBar.setVisibility(View.GONE);
