@@ -892,12 +892,12 @@ public class LivePlayActivity extends BaseActivity {
         refreshProgViews();
     }
 
-    // 剩余播放 + 节目进度条（仅详细风格且有当前节目窗口时显示）
+    // 剩余播放 + 节目进度条（非简洁风格且有当前节目窗口时显示，默认标准档即显示）
     private void refreshProgViews() {
         int style = Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0);
         boolean has = curProgStartMs > 0 && curProgEndMs > curProgStartMs;
         if (tv_remain != null) {
-            if (style == 2 && has) {
+            if (style != 1 && has) {
                 long remainMin = Math.max(0, (curProgEndMs - System.currentTimeMillis()) / 60000);
                 tv_remain.setText("剩余播放：" + (remainMin >= 60 ? (remainMin / 60) + "小时" + (remainMin % 60) + "分钟" : remainMin + "分钟"));
                 tv_remain.setVisibility(View.VISIBLE);
@@ -906,7 +906,7 @@ public class LivePlayActivity extends BaseActivity {
             }
         }
         if (ll_prog != null) {
-            if (style == 2 && has) {
+            if (style != 1 && has) {
                 long total = curProgEndMs - curProgStartMs;
                 int pct = (int) Math.max(0, Math.min(100, (System.currentTimeMillis() - curProgStartMs) * 100 / total));
                 if (v_prog_fill != null) {
