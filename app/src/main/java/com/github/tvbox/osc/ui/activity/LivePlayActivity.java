@@ -506,7 +506,8 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void onSettings() {
-                startActivity(new Intent(LivePlayActivity.this, SettingActivity.class));
+                // 改开菜单键的直播设置面板（原为 TVBox 全局设置页，用户要求）
+                showSettingGroup();
             }
         }).show();
     }
