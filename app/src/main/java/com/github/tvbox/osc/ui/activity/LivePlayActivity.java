@@ -1019,71 +1019,53 @@ public class LivePlayActivity extends BaseActivity {
         }
     }
 
+    // 原始 EPG 为空时的展示表：源可回看且日期非未来 → 按整点造「整点回看」；否则单条「暂无节目信息」。
+    // showEpg 与 showBottomEpg 共用：showBottomEpg 会拿 hsEpg 里的原始缓存重刷列表，
+    // 若直接拿原始空表 setNewData，就会把造好的整点条目冲掉（节目列变空白）
+    private ArrayList<Epginfo> buildEpgDisplayList(Date date, ArrayList<Epginfo> rawList) {
+        if (rawList != null && !rawList.isEmpty()) return rawList;
+        ArrayList<Epginfo> displayList = new ArrayList<>();
+        boolean canBack = currentLiveChannelItem != null && currentLiveChannelItem.getinclude_back();
+        SimpleDateFormat dayFmt = new SimpleDateFormat("yyyy-MM-dd");
+        dayFmt.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+        if (canBack && dayFmt.format(date).compareTo(dayFmt.format(new Date())) <= 0) {
+            // 无节目单但源支持回看：按整点造条目，点过去的整点即按该小时回看（与真实节目同一条 playseek 路径）；未来的日期不造（全是预约，没意义）
+            for (int h = 0; h < 24; h++) {
+                String start = String.format(Locale.ENGLISH, "%02d:00", h);
+                String end = String.format(Locale.ENGLISH, "%02d:00", h + 1);
+                displayList.add(new Epginfo(date, "整点回看", date, start, end, h));
+            }
+        } else {
+            displayList.add(new Epginfo(date, "暂无节目信息", date, "00:00", "23:59", 0));
+        }
+        return displayList;
+    }
+
     //显示侧边EPG
     private void showEpg(Date date, ArrayList<Epginfo> arrayList) {
-        if (arrayList != null && arrayList.size() > 0) {
-            epgdata = arrayList;
-            epgListAdapter.CanBack(currentLiveChannelItem.getinclude_back());
-            epgListAdapter.setNewData(epgdata);
-
-            int i = -1;
-            int size = epgdata.size() - 1;
-            while (size >= 0) {
-                if (new Date().compareTo(epgdata.get(size).startdateTime) >= 0) {
-                    break;
-                }
-                size--;
+        ArrayList<Epginfo> displayList = buildEpgDisplayList(date, arrayList);
+        boolean fromRaw = displayList == arrayList;
+        epgdata = displayList;
+        epgListAdapter.CanBack(currentLiveChannelItem != null && currentLiveChannelItem.getinclude_back());
+        epgListAdapter.setNewData(epgdata);
+        // 当前节目定位高亮：真实节目单与整点条目都做；单条占位不做（保持原来的素颜展示）
+        if (fromRaw || displayList.size() > 1) {
+            int i = displayList.size() - 1;
+            while (i >= 0) {
+                if (new Date().compareTo(displayList.get(i).startdateTime) >= 0) break;
+                i--;
             }
-            i = size;
-            if (i >= 0 && new Date().compareTo(epgdata.get(i).enddateTime) <= 0) {
+            if (i >= 0 && new Date().compareTo(displayList.get(i).enddateTime) <= 0) {
                 mEpgInfoGridView.setSelectedPosition(i);
                 mEpgInfoGridView.setSelection(i);
                 epgListAdapter.setSelectedEpgIndex(i);
-                int finalI = i;
+                final int finalI = i;
                 mEpgInfoGridView.post(new Runnable() {
                     @Override
                     public void run() {
                         mEpgInfoGridView.smoothScrollToPosition(finalI);
                     }
                 });
-            }
-        } else {
-            // 展示用新表：不改传入的原始结果——它会被存进 hsEpg，底部栏要靠空表判断无节目信息
-            ArrayList<Epginfo> displayList = new ArrayList<>();
-            boolean canBack = currentLiveChannelItem != null && currentLiveChannelItem.getinclude_back();
-            epgListAdapter.CanBack(canBack);
-            SimpleDateFormat dayFmt = new SimpleDateFormat("yyyy-MM-dd");
-            dayFmt.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
-            if (canBack && dayFmt.format(date).compareTo(dayFmt.format(new Date())) <= 0) {
-                // 无节目单但源支持回看：按整点造条目，点过去的整点即按该小时回看（与真实节目同一条 playseek 路径）；未来的日期不造（全是预约，没意义）
-                for (int h = 0; h < 24; h++) {
-                    String start = String.format(Locale.ENGLISH, "%02d:00", h);
-                    String end = String.format(Locale.ENGLISH, "%02d:00", h + 1);
-                    displayList.add(new Epginfo(date, "整点回看", date, start, end, h));
-                }
-                epgdata = displayList;
-                epgListAdapter.setNewData(epgdata);
-                int i = epgdata.size() - 1;
-                while (i >= 0) {
-                    if (new Date().compareTo(epgdata.get(i).startdateTime) >= 0) break;
-                    i--;
-                }
-                if (i >= 0 && new Date().compareTo(epgdata.get(i).enddateTime) <= 0) {
-                    mEpgInfoGridView.setSelectedPosition(i);
-                    mEpgInfoGridView.setSelection(i);
-                    epgListAdapter.setSelectedEpgIndex(i);
-                    final int finalI = i;
-                    mEpgInfoGridView.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            mEpgInfoGridView.smoothScrollToPosition(finalI);
-                        }
-                    });
-                }
-            } else {
-                displayList.add(new Epginfo(date, "暂无节目信息", date, "00:00", "23:59", 0));
-                epgdata = displayList;
-                epgListAdapter.setNewData(epgdata);
             }
         }
     }
@@ -1607,7 +1589,10 @@ public class LivePlayActivity extends BaseActivity {
                     }
                 }
                 epgListAdapter.CanBack(currentLiveChannelItem.getinclude_back());
-                epgListAdapter.setNewData(arrayList);
+                // 与 showEpg 共用展示表构建：原始为空时是整点回看/占位条目，别拿原始空表把它们冲掉
+                int selIdx = epgDateAdapter.getSelectedIndex();
+                Date selDate = selIdx < 0 ? new Date() : epgDateAdapter.getData().get(selIdx).getDateParamVal();
+                epgListAdapter.setNewData(buildEpgDisplayList(selDate, arrayList));
             } else {
                 int selectedIndex = epgDateAdapter.getSelectedIndex();
                 if (selectedIndex < 0)
