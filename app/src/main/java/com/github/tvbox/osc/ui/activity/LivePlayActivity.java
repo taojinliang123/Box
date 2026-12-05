@@ -456,6 +456,13 @@ public class LivePlayActivity extends BaseActivity {
 
     boolean PiPON = Hawk.get(HawkConfig.BACKGROUND_PLAY_TYPE, 0) == 2;
 
+    // 用户每次操作（遥控光标移动、按键、触摸）都回调到这里：菜单/列表开着时重新计 10 秒
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        resetOverlayHideTimers();
+    }
+
     // takagen99 : Enter PIP if supported
     @Override
     public void onUserLeaveHint() {
@@ -817,7 +824,7 @@ public class LivePlayActivity extends BaseActivity {
                         .setInterpolator(new DecelerateInterpolator())
                         .setListener(null);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
                 mHandler.postDelayed(mUpdateLayout, 255);   // Workaround Fix : SurfaceView
             }
         }
@@ -830,6 +837,21 @@ public class LivePlayActivity extends BaseActivity {
             tvRightSettingLayout.requestLayout();
         }
     };
+
+    // 菜单/列表自动退出时间：10 秒无操作才收起；期间任何遥控操作都重新计时（见 onUserInteraction）
+    private static final long OVERLAY_HIDE_DELAY_MS = 10000L;
+
+    // 列表/设置面板可见时，把它们的自动隐藏重新排到 10 秒后
+    private void resetOverlayHideTimers() {
+        if (tvLeftChannelListLayout != null && tvLeftChannelListLayout.getVisibility() == View.VISIBLE) {
+            mHandler.removeCallbacks(mHideChannelListRun);
+            mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
+        }
+        if (tvRightSettingLayout != null && tvRightSettingLayout.getVisibility() == View.VISIBLE) {
+            mHandler.removeCallbacks(mHideSettingLayoutRun);
+            mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
+        }
+    }
 
     private final Runnable mHideChannelListRun = new Runnable() {
         @Override
@@ -1921,7 +1943,7 @@ public class LivePlayActivity extends BaseActivity {
                         .setInterpolator(new DecelerateInterpolator())
                         .setListener(null);
                 mHandler.removeCallbacks(mHideSettingLayoutRun);
-                mHandler.postDelayed(mHideSettingLayoutRun, 6000);
+                mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
                 mHandler.postDelayed(mUpdateLayout, 255);   // Workaround Fix : SurfaceView
             }
         }
@@ -2159,7 +2181,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
             }
         });
         //电视
@@ -2172,7 +2194,7 @@ public class LivePlayActivity extends BaseActivity {
             @Override
             public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
                 epgListAdapter.setFocusedEpgIndex(position);
             }
 
@@ -2332,7 +2354,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
             }
         });
 
@@ -2346,14 +2368,14 @@ public class LivePlayActivity extends BaseActivity {
             @Override
             public void onItemSelected(TvRecyclerView parent, View itemView, int position) {
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
                 epgDateAdapter.setFocusedIndex(position);
             }
 
             @Override
             public void onItemClick(TvRecyclerView parent, View itemView, int position) {
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
                 epgDateAdapter.setSelectedIndex(position);
                 getEpg(epgDateAdapter.getData().get(position).getDateParamVal());
             }
@@ -2365,7 +2387,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onItemClick(BaseQuickAdapter adapter, View view, int position) {
                 FastClickCheckUtil.check(view);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
                 epgDateAdapter.setSelectedIndex(position);
                 getEpg(epgDateAdapter.getData().get(position).getDateParamVal());
             }
@@ -2384,7 +2406,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
             }
         });
 
@@ -2432,7 +2454,7 @@ public class LivePlayActivity extends BaseActivity {
         }
         if (tvLeftChannelListLayout.getVisibility() == View.VISIBLE) {
             mHandler.removeCallbacks(mHideChannelListRun);
-            mHandler.postDelayed(mHideChannelListRun, 6000);
+            mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
         }
     }
 
@@ -2447,7 +2469,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
             }
         });
 
@@ -2463,7 +2485,7 @@ public class LivePlayActivity extends BaseActivity {
                 liveChannelGroupAdapter.setFocusedGroupIndex(-1);
                 liveChannelItemAdapter.setFocusedChannelIndex(position);
                 mHandler.removeCallbacks(mHideChannelListRun);
-                mHandler.postDelayed(mHideChannelListRun, 6000);
+                mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
             }
 
             @Override
@@ -2507,7 +2529,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
                 mHandler.removeCallbacks(mHideSettingLayoutRun);
-                mHandler.postDelayed(mHideSettingLayoutRun, 5000);
+                mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
             }
         });
 
@@ -2562,7 +2584,7 @@ public class LivePlayActivity extends BaseActivity {
         if (scrollToPosition < 0) scrollToPosition = 0;
         mSettingItemView.scrollToPosition(scrollToPosition);
         mHandler.removeCallbacks(mHideSettingLayoutRun);
-        mHandler.postDelayed(mHideSettingLayoutRun, 5000);
+        mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
     }
 
     private void initSettingItemView() {
@@ -2576,7 +2598,7 @@ public class LivePlayActivity extends BaseActivity {
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
                 mHandler.removeCallbacks(mHideSettingLayoutRun);
-                mHandler.postDelayed(mHideSettingLayoutRun, 5000);
+                mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
             }
         });
 
@@ -2592,7 +2614,7 @@ public class LivePlayActivity extends BaseActivity {
                 liveSettingGroupAdapter.setFocusedGroupIndex(-1);
                 liveSettingItemAdapter.setFocusedItemIndex(position);
                 mHandler.removeCallbacks(mHideSettingLayoutRun);
-                mHandler.postDelayed(mHideSettingLayoutRun, 5000);
+                mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
             }
 
             @Override
@@ -2855,7 +2877,7 @@ public class LivePlayActivity extends BaseActivity {
                 break;
         }
         mHandler.removeCallbacks(mHideSettingLayoutRun);
-        mHandler.postDelayed(mHideSettingLayoutRun, 5000);
+        mHandler.postDelayed(mHideSettingLayoutRun, OVERLAY_HIDE_DELAY_MS);
     }
 
     private void initLiveChannelList() {
@@ -4426,7 +4448,7 @@ public class LivePlayActivity extends BaseActivity {
                 }
 
                 if (tvLeftChannelListLayout.getVisibility() == View.VISIBLE)
-                    mHandler.postDelayed(mHideChannelListRun, 6000);
+                    mHandler.postDelayed(mHideChannelListRun, OVERLAY_HIDE_DELAY_MS);
             }
 
             @Override
