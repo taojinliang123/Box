@@ -1099,7 +1099,10 @@ public class LivePlayActivity extends BaseActivity {
                     long dur24 = mVideoView.getDuration();
                     long pos24 = mVideoView.getCurrentPosition();
                     long moment = isTvodShift ? tvodStartMs + pos24 : (dur24 > 0 ? nowMs - Math.max(0, dur24 - pos24) : nowMs);
-                    if (mSeekBar.getMax() != 86400) mSeekBar.setMax(86400);
+                    if (mSeekBar.getMax() != 86400) {
+                        mSeekBar.setMax(86400);
+                        applySeekKeyIncrement();
+                    }
                     mSeekBar.setProgress((int) Math.max(0, Math.min(86400, (moment - (nowMs - 86400000L)) / 1000)));
                     mCurrentTime.setText(hmsText(moment));
                     mTotalTime.setText(hmsText(nowMs));
@@ -1116,6 +1119,7 @@ public class LivePlayActivity extends BaseActivity {
                         int durationNow = (int) mVideoView.getDuration();
                         if (durationNow > 0 && durationNow != mSeekBar.getMax()) {
                             mSeekBar.setMax(durationNow);
+                            applySeekKeyIncrement();
                             if (!isShiftSeekMode()) mTotalTime.setText(stringForTimeVod(durationNow));
                         }
                         // 时移时右端是直播边缘时刻：窗口滑动时总长不变也要每秒跟着走
@@ -1164,6 +1168,13 @@ public class LivePlayActivity extends BaseActivity {
     }
 
     // 24 小时条的提交：目标时刻在已加载窗口内就内部 seek，早于窗口起点就换 TVOD 长窗口，拖到最右回直播
+    // 进度条按键步进：24 小时条 5 分钟一跳（进度单位是秒）；其余条恢复系统默认的整程 1/20（单位毫秒）
+    private void applySeekKeyIncrement() {
+        if (mSeekBar == null) return;
+        if (is24hShiftBar()) mSeekBar.setKeyProgressIncrement(300);
+        else mSeekBar.setKeyProgressIncrement(Math.max(1, mSeekBar.getMax() / 20));
+    }
+
     private void commitShiftMoment(long targetMoment) {
         long nowMs = System.currentTimeMillis();
         if (targetMoment >= nowMs - 5000) {
@@ -1948,11 +1959,17 @@ public class LivePlayActivity extends BaseActivity {
         if (target > duration) target = duration;
         keyScrubTargetMs = target;
         if (mSeekBar != null && is24hShiftBar()) {
-            if (mSeekBar.getMax() != 86400) mSeekBar.setMax(86400);
+            if (mSeekBar.getMax() != 86400) {
+                mSeekBar.setMax(86400);
+                applySeekKeyIncrement();
+            }
             long moment = shiftWallTime(target, duration);
             mSeekBar.setProgress((int) Math.max(0, Math.min(86400, (moment - (System.currentTimeMillis() - 86400000L)) / 1000)));
         } else if (mSeekBar != null && duration > 0) {
-            if (mSeekBar.getMax() != (int) duration) mSeekBar.setMax((int) duration);
+            if (mSeekBar.getMax() != (int) duration) {
+                mSeekBar.setMax((int) duration);
+                applySeekKeyIncrement();
+            }
             mSeekBar.setProgress((int) Math.max(0, target));
         }
         if (mCurrentTime != null) {
@@ -2172,10 +2189,12 @@ public class LivePlayActivity extends BaseActivity {
                             llSeekBar.setVisibility(View.VISIBLE);
                             if (is24hShiftBar()) {
                                 mSeekBar.setMax(86400);
+                                applySeekKeyIncrement();
                                 mTotalTime.setText(hmsText(System.currentTimeMillis()));
                             } else {
                                 mSeekBar.setProgress(10);
                                 mSeekBar.setMax(duration);
+                                applySeekKeyIncrement();
                                 mSeekBar.setProgress(0);
                                 mTotalTime.setText(isShiftSeekMode() ? shiftEdgeText(duration) : stringForTimeVod(duration));
                             }
@@ -2184,6 +2203,7 @@ public class LivePlayActivity extends BaseActivity {
                             isVOD = false;
                             llSeekBar.setVisibility(View.VISIBLE);
                             mSeekBar.setMax(86400);
+                            applySeekKeyIncrement();
                             mTotalTime.setText(hmsText(System.currentTimeMillis()));
                         } else {
                             isVOD = false;
