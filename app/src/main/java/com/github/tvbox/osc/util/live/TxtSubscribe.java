@@ -7,7 +7,9 @@ import java.io.BufferedReader;
 import java.io.StringReader;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,8 +17,13 @@ public class TxtSubscribe {
 
     private static final Pattern NAME_PATTERN = Pattern.compile(".*,(.+?)$");
     private static final Pattern GROUP_PATTERN = Pattern.compile("group-title=\"(.*?)\"");
+    private static final Pattern LOGO_PATTERN = Pattern.compile("tvg-logo=\"(.*?)\"");
+
+    // m3u 源自带的台标（频道名 -> tvg-logo 地址）：解析时顺带收集，显示侧按名取；每次解析新源前清空
+    public static final Map<String, String> channelLogos = new HashMap<>();
 
     public static void parse(LinkedHashMap<String, LinkedHashMap<String, ArrayList<String>>> linkedHashMap, String str) {
+        channelLogos.clear();
         if (str.startsWith("#EXTM3U")) {
             parseM3u(linkedHashMap, str);
         } else {
@@ -37,6 +44,10 @@ public class TxtSubscribe {
                 if (line.startsWith("#EXTINF")) {
                     String name = getStrByRegex(NAME_PATTERN, line);
                     String group = getStrByRegex(GROUP_PATTERN, line);
+                    Matcher logoMatcher = LOGO_PATTERN.matcher(line);
+                    if (logoMatcher.find() && !logoMatcher.group(1).isEmpty() && !channelLogos.containsKey(name)) {
+                        channelLogos.put(name, logoMatcher.group(1));
+                    }
                     // 此时再读取一行，就是对应的 url 链接了
                     String url = bufferedReader.readLine().trim();
                     if (linkedHashMap.containsKey(group)) {

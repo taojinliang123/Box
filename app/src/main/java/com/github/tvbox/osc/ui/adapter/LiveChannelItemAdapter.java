@@ -6,6 +6,8 @@ import android.widget.TextView;
 
 import com.bumptech.glide.Glide;
 import com.github.tvbox.osc.util.EpgUtil;
+import com.github.tvbox.osc.util.EpgXmltv;
+import com.github.tvbox.osc.util.live.TxtSubscribe;
 
 import com.chad.library.adapter.base.BaseQuickAdapter;
 import com.chad.library.adapter.base.BaseViewHolder;
@@ -43,8 +45,14 @@ public class LiveChannelItemAdapter extends BaseQuickAdapter<LiveChannelItem, Ba
         ImageView ivChannelLogo = holder.getView(R.id.ivChannelLogo);
         String channelLogo = null;
         if (com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_LIST_LOGO, true)) {
-            String[] epgInfo = EpgUtil.getEpgInfo(item.getChannelName());
-            if (epgInfo != null && epgInfo.length > 0) channelLogo = epgInfo[0];
+            // 台标来源优先级：m3u 源自带 tvg-logo → EPG(XMLTV) 频道 icon → 内置对照表
+            String name = item.getChannelName();
+            channelLogo = TxtSubscribe.channelLogos.get(name);
+            String[] epgInfo = EpgUtil.getEpgInfo(name);
+            if ((channelLogo == null || channelLogo.isEmpty()) && epgInfo != null && epgInfo.length > 1)
+                channelLogo = EpgXmltv.iconFor(name, epgInfo[1]);
+            if ((channelLogo == null || channelLogo.isEmpty()) && epgInfo != null && epgInfo.length > 0)
+                channelLogo = epgInfo[0];
         }
         if (channelLogo != null && !channelLogo.isEmpty()) {
             ivChannelLogo.setVisibility(android.view.View.VISIBLE);

@@ -38,6 +38,7 @@ public class EpgXmltv {
     private static final long CACHE_MS = 6 * 3600 * 1000L;
     private static Map<String, List<Prog>> programmes = null;
     private static Map<String, String> channelNames = new HashMap<>();
+    private static Map<String, String> channelIcons = new HashMap<>();
     private static String loadedUrl = null;
     private static long loadedAt = 0;
     private static boolean loading = false;
@@ -91,14 +92,16 @@ public class EpgXmltv {
         }
         Map<String, List<Prog>> progs = new HashMap<>();
         Map<String, String> names = new HashMap<>();
-        parseInto(in, progs, names);
+        Map<String, String> icons = new HashMap<>();
+        parseInto(in, progs, names, icons);
         programmes = progs;
         channelNames = names;
+        channelIcons = icons;
         loadedUrl = url;
         loadedAt = System.currentTimeMillis();
     }
 
-    private static void parseInto(InputStream in, Map<String, List<Prog>> progs, Map<String, String> names) throws Exception {
+    private static void parseInto(InputStream in, Map<String, List<Prog>> progs, Map<String, String> names, Map<String, String> icons) throws Exception {
         XmlPullParser parser = Xml.newPullParser();
         parser.setInput(in, null);
         String currentChannel = null;
@@ -123,6 +126,11 @@ public class EpgXmltv {
                             progs.put(ch, list);
                         }
                         list.add(currentProg);
+                    } else if ("icon".equals(parser.getName()) && currentChannel != null) {
+                        // XMLTV 频道自带台标：<channel><icon src="..."/></channel>（programme 内的 icon 不在此分支，currentChannel 只在 channel 元素内非空）
+                        String src = parser.getAttributeValue(null, "src");
+                        if (src != null && !src.trim().isEmpty() && !icons.containsKey(currentChannel))
+                            icons.put(currentChannel, src.trim());
                     }
                     break;
                 case XmlPullParser.TEXT:
@@ -190,12 +198,35 @@ public class EpgXmltv {
     public static ArrayList<Epginfo> parseText(String xml, String channelName, String epgId, Date date) {
         Map<String, List<Prog>> progs = new HashMap<>();
         Map<String, String> names = new HashMap<>();
+        Map<String, String> icons = new HashMap<>();
         try {
-            parseInto(new ByteArrayInputStream(xml.getBytes("UTF-8")), progs, names);
+            parseInto(new ByteArrayInputStream(xml.getBytes("UTF-8")), progs, names, icons);
         } catch (Exception e) {
             return new ArrayList<>();
         }
+        // 图标/名称映射并入整表缓存，显示侧 iconFor 才能查到（节目数据本身仍按本次查询返回）
+        channelNames.putAll(names);
+        channelIcons.putAll(icons);
         return queryFrom(progs, names, channelName, epgId, date);
+    }
+
+    // EPG 自带台标查询：按 epgid / 频道名 / display-name 依次匹配（与 queryFrom 的频道定位一致）
+    public static String iconFor(String channelName, String epgId) {
+        if (channelIcons.isEmpty()) return null;
+        String id = null;
+        if (epgId != null && channelIcons.containsKey(epgId)) {
+            id = epgId;
+        } else if (channelName != null && channelIcons.containsKey(channelName)) {
+            id = channelName;
+        } else if (channelName != null) {
+            for (Map.Entry<String, String> e : channelNames.entrySet()) {
+                if (channelName.equals(e.getValue()) && channelIcons.containsKey(e.getKey())) {
+                    id = e.getKey();
+                    break;
+                }
+            }
+        }
+        return id == null ? null : channelIcons.get(id);
     }
 
     private static ArrayList<Epginfo> queryFrom(Map<String, List<Prog>> programmes, Map<String, String> channelNames, String channelName, String epgId, Date date) {

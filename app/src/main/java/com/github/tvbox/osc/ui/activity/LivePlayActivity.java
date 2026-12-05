@@ -1576,7 +1576,7 @@ public class LivePlayActivity extends BaseActivity {
             String savedEpgKey = channel_Name.getChannelName() + "_" + epgDateAdapter.getItem(epgDateAdapter.getSelectedIndex()).getDatePresented();
             if (hsEpg.containsKey(savedEpgKey)) {
                 String[] epgInfo = EpgUtil.getEpgInfo(channel_Name.getChannelName());
-                getTvLogo(channel_Name.getChannelName(), epgInfo == null ? null : epgInfo[0]);
+                getTvLogo(channel_Name.getChannelName(), epgInfo);
                 ArrayList arrayList = (ArrayList) hsEpg.get(savedEpgKey);
                 if (arrayList != null && arrayList.size() > 0) {
                     Date date = new Date();
@@ -1621,8 +1621,13 @@ public class LivePlayActivity extends BaseActivity {
     // 获取EPG并存储 // 百川epg
     private List<Epginfo> epgdata = new ArrayList<>();
 
-    // Get Channel Logo：有台标图显示图，没有就显示频道名首字（酷9 式字标块）
-    private void getTvLogo(String channelName, String logoUrl) {
+    // Get Channel Logo：台标来源优先级 m3u 源自带 tvg-logo → EPG(XMLTV) 频道 icon → 内置对照表；都没有就显示频道名首字（酷9 式字标块）
+    private void getTvLogo(String channelName, String[] epgInfo) {
+        String logoUrl = channelName == null ? null : TxtSubscribe.channelLogos.get(channelName);
+        if ((logoUrl == null || logoUrl.isEmpty()) && epgInfo != null && epgInfo.length > 1)
+            logoUrl = EpgXmltv.iconFor(channelName, epgInfo[1]);
+        if ((logoUrl == null || logoUrl.isEmpty()) && epgInfo != null && epgInfo.length > 0)
+            logoUrl = epgInfo[0];
         boolean hasLogo = logoUrl != null && !logoUrl.isEmpty();
         if (tv_logo_char != null) {
             tv_logo_char.setText(channelName == null || channelName.isEmpty() ? "" : channelName.substring(0, 1));
@@ -1647,7 +1652,7 @@ public class LivePlayActivity extends BaseActivity {
         timeFormat.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
         String[] epgInfo = EpgUtil.getEpgInfo(channelName);
         String epgTagName = channelName;
-        getTvLogo(channelName, epgInfo == null ? null : epgInfo[0]);
+        getTvLogo(channelName, epgInfo);
         if (epgInfo != null && !epgInfo[1].isEmpty()) {
             epgTagName = epgInfo[1];
         }
