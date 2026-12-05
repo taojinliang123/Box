@@ -21,13 +21,13 @@
 
     <!-- Alternative Themes -->
     <style name="NetfxTheme" parent="AppTheme.NoActionBar">
-        <item name="color_theme">#D81F26</item>
-        <item name="color_theme_80">#CCD81F26</item>
-        <item name="color_theme_70">#B3D81F26</item>
-        <item name="color_theme_60">#99D81F26</item>
-        <item name="color_theme_50">#80D81F26</item>
-        <item name="color_theme_40">#66D81F26</item>
-        <item name="color_theme_dark_70">#B38C1418</item>
+        <item name="color_theme">#2F80ED</item>
+        <item name="color_theme_80">#CC2F80ED</item>
+        <item name="color_theme_70">#B32F80ED</item>
+        <item name="color_theme_60">#992F80ED</item>
+        <item name="color_theme_50">#802F80ED</item>
+        <item name="color_theme_40">#662F80ED</item>
+        <item name="color_theme_dark_70">#B31A4682</item>
     </style>
     <style name="DoraeTheme" parent="AppTheme.NoActionBar">
         <item name="color_theme">#18A2E7</item>

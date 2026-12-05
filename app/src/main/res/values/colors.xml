@@ -3,14 +3,14 @@
     <color name="color_FFB800">#FF6600</color>
 
     <!-- Main Theme E50914 D81F26 -->
-    <color name="color_theme">#F80000</color>
-    <color name="color_theme_80">#CCF80000</color>
-    <color name="color_theme_70">#B3F80000</color>
-    <color name="color_theme_60">#99F80000</color>
-    <color name="color_theme_50">#80F80000</color>
-    <color name="color_theme_40">#66F80000</color>
+    <color name="color_theme">#2F80ED</color>
+    <color name="color_theme_80">#CC2F80ED</color>
+    <color name="color_theme_70">#B32F80ED</color>
+    <color name="color_theme_60">#992F80ED</color>
+    <color name="color_theme_50">#802F80ED</color>
+    <color name="color_theme_40">#662F80ED</color>
     <!-- Main Dialog Button BG -->
-    <color name="color_theme_dark_70">#B3601216</color>
+    <color name="color_theme_dark_70">#B31A4682</color>
 
     <!-- EPG Colors -->
     <color name="color_32364E">#32364E</color>
