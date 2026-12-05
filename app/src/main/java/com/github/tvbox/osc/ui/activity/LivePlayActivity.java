@@ -166,6 +166,8 @@ public class LivePlayActivity extends BaseActivity {
     // Bottom Channel View
     private LinearLayout tvBottomLayout;
     private ImageView tv_logo;
+    private android.widget.FrameLayout fl_logo_tile;
+    private TextView tv_logo_char;
     private android.widget.LinearLayout ll_line1;
     private View audioWallpaper;
     private View screensaverView;
@@ -342,6 +344,8 @@ public class LivePlayActivity extends BaseActivity {
         tv_channelname = findViewById(R.id.tv_channel_name);  //底部名称
         tv_channelnum = findViewById(R.id.tv_channel_number); //底部数字
         tv_logo = findViewById(R.id.tv_logo);
+        fl_logo_tile = findViewById(R.id.fl_logo_tile);
+        tv_logo_char = findViewById(R.id.tv_logo_char);
         ll_line1 = findViewById(R.id.ll_line1);
         audioWallpaper = findViewById(R.id.audioWallpaper);
         screensaverView = findViewById(R.id.screensaverView);
@@ -877,8 +881,8 @@ public class LivePlayActivity extends BaseActivity {
 
     // 显示开关组：台标/频道号/信息面板风格（每次弹信息栏时按当前设置刷新）
     private void applyLiveDisplaySettings() {
-        if (tv_logo != null)
-            tv_logo.setVisibility(Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false) ? View.GONE : View.VISIBLE);
+        if (fl_logo_tile != null)
+            fl_logo_tile.setVisibility(Hawk.get(HawkConfig.LIVE_HIDE_LOGO, false) ? View.GONE : View.VISIBLE);
         if (tv_channelnum != null)
             tv_channelnum.setVisibility(Hawk.get(HawkConfig.LIVE_HIDE_NUMBER, false) ? View.GONE : View.VISIBLE);
         int style = Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0);
@@ -1586,8 +1590,15 @@ public class LivePlayActivity extends BaseActivity {
     // 获取EPG并存储 // 百川epg
     private List<Epginfo> epgdata = new ArrayList<>();
 
-    // Get Channel Logo
+    // Get Channel Logo：有台标图显示图，没有就显示频道名首字（酷9 式字标块）
     private void getTvLogo(String channelName, String logoUrl) {
+        boolean hasLogo = logoUrl != null && !logoUrl.isEmpty();
+        if (tv_logo_char != null) {
+            tv_logo_char.setText(channelName == null || channelName.isEmpty() ? "" : channelName.substring(0, 1));
+            tv_logo_char.setVisibility(hasLogo ? View.GONE : View.VISIBLE);
+        }
+        if (tv_logo != null) tv_logo.setVisibility(hasLogo ? View.VISIBLE : View.GONE);
+        if (!hasLogo) return;
         // takagen99 : Use Glide instead
         RequestOptions options = new RequestOptions();
         options.diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
@@ -1692,7 +1703,7 @@ public class LivePlayActivity extends BaseActivity {
         if (channel_Name == null || channel_Name.getSourceNum() <= 0) {
             tv_source.setText("1/1");
         } else {
-            tv_source.setText("线路 " + (channel_Name.getSourceIndex() + 1) + "/" + channel_Name.getSourceNum());
+            tv_source.setText("线路" + (channel_Name.getSourceIndex() + 1) + "/" + channel_Name.getSourceNum());
         }
 
         getEpg(new Date());
@@ -1738,7 +1749,7 @@ public class LivePlayActivity extends BaseActivity {
         if (channel_Name == null || channel_Name.getSourceNum() <= 0) {
             tv_source.setText("1/1");
         } else {
-            tv_source.setText("线路 " + (channel_Name.getSourceIndex() + 1) + "/" + channel_Name.getSourceNum());
+            tv_source.setText("线路" + (channel_Name.getSourceIndex() + 1) + "/" + channel_Name.getSourceNum());
         }
 
         getEpg(new Date());
