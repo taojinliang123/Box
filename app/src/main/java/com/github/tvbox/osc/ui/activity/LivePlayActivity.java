@@ -600,20 +600,10 @@ public class LivePlayActivity extends BaseActivity {
                             playNext();
                         break;
                     case KeyEvent.KEYCODE_DPAD_LEFT:
-                        // takagen99 : To cater for newer Android w no Menu button
-                        // playPreSource();
-                        if (!isVOD) {
-                            showSettingGroup();
-                        } else {
-                            showChannelInfo();
-                        }
+                        onLeftRightAction(-1);
                         break;
                     case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        if (!isVOD) {
-                            playNextSource();
-                        } else {
-                            showChannelInfo();
-                        }
+                        onLeftRightAction(1);
                         break;
                     case KeyEvent.KEYCODE_DPAD_CENTER:
                     case KeyEvent.KEYCODE_ENTER:
@@ -1450,6 +1440,28 @@ public class LivePlayActivity extends BaseActivity {
         playChannel(groupChannelIndex[0], groupChannelIndex[1], false);
     }
 
+    // 左右方向动作分发（遥控器左右键与触屏左右滑共用，direction<0 左/后退，>0 右/前进）：
+    // 时移开启且当前流支持时移（已备好的 DVR 窗口，isVOD）→ 时移快退/快进 30 秒；
+    // 时移关闭、或源不支持时移 → 换源（左=上一源，右=下一源）。仿酷9 偏好说明。
+    private void onLeftRightAction(int direction) {
+        if (Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true) && isVOD && mVideoView != null) {
+            long duration = mVideoView.getDuration();
+            long pos = mVideoView.getCurrentPosition();
+            if (duration > 0 && pos >= 0) {
+                long target = pos + direction * 30000L;
+                if (target < 0) target = 0;
+                if (target > duration) target = duration;
+                mVideoView.seekTo((int) target);
+                showChannelInfo();
+                return;
+            }
+        }
+        if (direction > 0)
+            playNextSource();
+        else
+            playPreSource();
+    }
+
     public void playPreSource() {
         if (!isCurrentLiveChannelValid()) return;
         currentLiveChannelItem.preSource();
@@ -1697,10 +1709,7 @@ public class LivePlayActivity extends BaseActivity {
 
             @Override
             public void changeSource(int direction) {
-                if (direction > 0)
-                    playNextSource();
-                else
-                    playPreSource();
+                onLeftRightAction(direction);
             }
         });
         controller.setCanChangePosition(false);
