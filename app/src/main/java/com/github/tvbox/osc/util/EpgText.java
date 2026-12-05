@@ -3,6 +3,7 @@ package com.github.tvbox.osc.util;
 import com.github.tvbox.osc.bean.Epginfo;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -97,7 +98,7 @@ public class EpgText {
         return result;
     }
 
-    private static JSONArray findArray(JSONObject obj, int depth) {
+    private static JSONArray findArray(JSONObject obj, int depth) throws JSONException {
         for (String key : ARRAY_KEYS) {
             Object v = obj.opt(key);
             if (v instanceof JSONArray) return (JSONArray) v;
