@@ -91,6 +91,14 @@ public class EpgXmltv {
         }
         Map<String, List<Prog>> progs = new HashMap<>();
         Map<String, String> names = new HashMap<>();
+        parseInto(in, progs, names);
+        programmes = progs;
+        channelNames = names;
+        loadedUrl = url;
+        loadedAt = System.currentTimeMillis();
+    }
+
+    private static void parseInto(InputStream in, Map<String, List<Prog>> progs, Map<String, String> names) throws Exception {
         XmlPullParser parser = Xml.newPullParser();
         parser.setInput(in, null);
         String currentChannel = null;
@@ -147,10 +155,6 @@ public class EpgXmltv {
                 }
             });
         }
-        programmes = progs;
-        channelNames = names;
-        loadedUrl = url;
-        loadedAt = System.currentTimeMillis();
     }
 
     // "20231203120000 +0800" -> epoch 毫秒；无时区标注时按 +0800
@@ -178,8 +182,24 @@ public class EpgXmltv {
     }
 
     public static ArrayList<Epginfo> query(String channelName, String epgId, Date date) {
+        if (programmes == null) return new ArrayList<>();
+        return queryFrom(programmes, channelNames, channelName, epgId, date);
+    }
+
+    // 接口直接返回 XMLTV 文档时（地址不以 .xml 结尾也可能返回 XML）：解析给定文本，查本频道当天
+    public static ArrayList<Epginfo> parseText(String xml, String channelName, String epgId, Date date) {
+        Map<String, List<Prog>> progs = new HashMap<>();
+        Map<String, String> names = new HashMap<>();
+        try {
+            parseInto(new ByteArrayInputStream(xml.getBytes("UTF-8")), progs, names);
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+        return queryFrom(progs, names, channelName, epgId, date);
+    }
+
+    private static ArrayList<Epginfo> queryFrom(Map<String, List<Prog>> programmes, Map<String, String> channelNames, String channelName, String epgId, Date date) {
         ArrayList<Epginfo> result = new ArrayList<>();
-        if (programmes == null) return result;
         String channelId = null;
         if (epgId != null && programmes.containsKey(epgId)) {
             channelId = epgId;

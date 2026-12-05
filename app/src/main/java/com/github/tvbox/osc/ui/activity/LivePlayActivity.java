@@ -73,6 +73,7 @@ import com.github.tvbox.osc.ui.adapter.LiveSettingGroupAdapter;
 import com.github.tvbox.osc.ui.adapter.LiveSettingItemAdapter;
 import com.github.tvbox.osc.ui.dialog.ApiHistoryDialog;
 import com.github.tvbox.osc.ui.dialog.LivePasswordDialog;
+import com.github.tvbox.osc.util.EpgText;
 import com.github.tvbox.osc.util.EpgUtil;
 import com.github.tvbox.osc.util.EpgXmltv;
 import com.github.tvbox.osc.util.FastClickCheckUtil;
@@ -1682,24 +1683,18 @@ public class LivePlayActivity extends BaseActivity {
         } else {
             epgUrl = epgStringAddress + "?ch=" + URLEncoder.encode(epgTagName) + "&date=" + timeFormat.format(date);
         }
+        final String epgIdFinal = epgTagName;
         OkGo.<String>get(epgUrl).execute(new StringCallback() {
             public void onSuccess(Response<String> response) {
                 String paramString = response.body();
-                ArrayList arrayList = new ArrayList();
-
-                try {
-                    if (paramString.contains("epg_data")) {
-                        final JSONArray jSONArray = new JSONObject(paramString).optJSONArray("epg_data");
-                        if (jSONArray != null)
-                            for (int b = 0; b < jSONArray.length(); b++) {
-                                JSONObject jSONObject = jSONArray.getJSONObject(b);
-                                Epginfo epgbcinfo = new Epginfo(date, jSONObject.optString("title"), date, jSONObject.optString("start"), jSONObject.optString("end"), b);
-                                arrayList.add(epgbcinfo);
-                            }
-                    }
-
-                } catch (JSONException jSONException) {
-                    jSONException.printStackTrace();
+                ArrayList arrayList;
+                String trimmed = paramString == null ? "" : paramString.trim();
+                if (trimmed.startsWith("<") && trimmed.contains("<programme")) {
+                    // 地址不以 .xml 结尾、但接口直接返回 XMLTV 文档：按内容走 XMLTV 解析
+                    arrayList = EpgXmltv.parseText(paramString, channelName, epgIdFinal, date);
+                } else {
+                    // JSON（DIYP 的 epg_data 及其他常见结构）/ 纯文本行：EpgText 按内容宽容解析
+                    arrayList = EpgText.parse(paramString, date);
                 }
                 showEpg(date, arrayList);
 
