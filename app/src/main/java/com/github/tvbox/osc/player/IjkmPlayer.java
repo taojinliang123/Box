@@ -70,8 +70,13 @@ public class IjkmPlayer extends IjkPlayer {
             if (path != null && !TextUtils.isEmpty(path)) {
                 if(path.startsWith("rtsp")){
                     mMediaPlayer.setOption(1, "infbuf", 1);
-                    mMediaPlayer.setOption(1, "rtsp_transport", "tcp");
-                    mMediaPlayer.setOption(1, "rtsp_flags", "prefer_tcp");
+                    // RTSP 通道跟随偏好（与 setOptions 里那行一致）：原先这里写死 tcp，会把偏好的 UDP 覆盖掉
+                    if (Hawk.get(HawkConfig.LIVE_RTSP_TCP, true)) {
+                        mMediaPlayer.setOption(1, "rtsp_transport", "tcp");
+                        mMediaPlayer.setOption(1, "rtsp_flags", "prefer_tcp");
+                    } else {
+                        mMediaPlayer.setOption(1, "rtsp_transport", "udp");
+                    }
                 } else if (!path.contains(".m3u8") && (path.contains(".mp4") || path.contains(".mkv") || path.contains(".avi"))) {
                     if (Hawk.get(HawkConfig.IJK_CACHE_PLAY, false)) {
                         String cachePath = FileUtils.getExternalCachePath() + "/ijkcaches/";
