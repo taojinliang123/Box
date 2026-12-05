@@ -238,6 +238,14 @@ public class LivePlayActivity extends BaseActivity {
     private boolean isTvodShift = false; // TVOD 时移模式（PLTV 源换 TVOD+playseek 长窗口，区别于回看 isSHIYI）
     private long tvodStartMs = 0; // TVOD 窗口起点（墙钟毫秒）
     private long pendingTvodSeekMs = -1; // TVOD 窗口顺延重载后要恢复的播放位置
+    // TVOD 播完前预备（双播放器无缝续播）：第二个 VideoView 提前在下层备好延长窗口
+    private VideoView preView;
+    private boolean preReady = false;
+    private long preResumePosMs = -1;
+    private boolean preBufferDone = false;
+    private long lastDurSample = -1;
+    private int durSampleCount = 0;
+    private boolean tvodLiveType = false;
     private long shiyiStartMs = 0; // 当前时移窗口起止（epoch 毫秒），供 SeekTo 回放与结束续播用
     private long shiyiEndMs = 0;
     private long lastLiveCompleteMs = 0; // 直播定长窗口播完的直接重拉防循环
@@ -1140,17 +1148,24 @@ public class LivePlayActivity extends BaseActivity {
         playTvodShiftResume(startMs, -1);
     }
 
+    private String buildTvodUrl(String raw, long startMs, long endMs) {
+        if (raw == null) return null;
+        String tvod = raw.replace("/PLTV/", "/TVOD/");
+        SimpleDateFormat format = new SimpleDateFormat("yyyyMMddHHmmss");
+        format.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
+        return tvod + (tvod.contains("?") ? "&" : "?") + "playseek="
+                + format.format(new Date(startMs)) + "-" + format.format(new Date(endMs));
+    }
+
     private void playTvodShiftResume(long startMs, long resumePosMs) {
         try {
             if (currentLiveChannelItem == null) return;
             String raw = currentLiveChannelItem.getUrl();
             long nowMs = System.currentTimeMillis();
             if (raw == null || startMs >= nowMs - 3000) return;
-            String tvod = raw.replace("/PLTV/", "/TVOD/");
-            SimpleDateFormat format = new SimpleDateFormat("yyyyMMddHHmmss");
-            format.setTimeZone(TimeZone.getTimeZone("GMT+8:00"));
-            String url = tvod + (tvod.contains("?") ? "&" : "?") + "playseek="
-                    + format.format(new Date(startMs)) + "-" + format.format(new Date(nowMs));
+            String url = buildTvodUrl(raw, startMs, nowMs);
+            if (url == null) return;
+            cancelPreBuffer();
             isSHIYI = false;
             isTvodShift = true;
             tvodStartMs = startMs;
@@ -1161,8 +1176,218 @@ public class LivePlayActivity extends BaseActivity {
             mVideoView.setUrl(url, currentPlayHeaders);
             mVideoView.start();
             updatePlaybackBadge();
+            startTvodEndWatch();
         } catch (Throwable th) {
             th.printStackTrace();
+        }
+    }
+
+    // ===== TVOD 固定列表播完前的无缝预备 =====
+    // 每 2 秒采样：窗口时长还在长的是直播型列表（终点自己动，永不预备）；
+    // 时长不动且离尾 <=20 秒 → 提前备好「同起点、终点=现在」的延长窗口，到点无缝换上
+    private final Runnable mTvodEndWatch = new Runnable() {
+        @Override
+        public void run() {
+            if (!isTvodShift || mVideoView == null) return;
+            try {
+                long duration = mVideoView.getDuration();
+                long position = mVideoView.getCurrentPosition();
+                if (duration > 0) {
+                    if (lastDurSample >= 0 && duration > lastDurSample + 1500) tvodLiveType = true;
+                    lastDurSample = duration;
+                    durSampleCount++;
+                    long remain = duration - position;
+                    if (!tvodLiveType && durSampleCount >= 2 && remain > 0 && remain <= 20000 && !preBufferDone && preView == null) {
+                        preBufferDone = true;
+                        startPreBuffer();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            mHandler.postDelayed(this, 2000);
+        }
+    };
+
+    private void startTvodEndWatch() {
+        lastDurSample = -1;
+        durSampleCount = 0;
+        tvodLiveType = false;
+        preBufferDone = false;
+        mHandler.removeCallbacks(mTvodEndWatch);
+        mHandler.postDelayed(mTvodEndWatch, 2000);
+    }
+
+    private void startPreBuffer() {
+        if (currentLiveChannelItem == null || preView != null) return;
+        String raw = currentLiveChannelItem.getUrl();
+        final String url = buildTvodUrl(raw, tvodStartMs, System.currentTimeMillis());
+        if (url == null) return;
+        try {
+            preResumePosMs = mVideoView.getDuration();
+        } catch (Throwable th) {
+            preResumePosMs = -1;
+        }
+        if (preResumePosMs <= 0) return;
+        int typeIdx = livePlayerManager.getLivePlayerType();
+        if (typeIdx == 5 || typeIdx == 6) {
+            // MPV 是全局单例，开不了第二个实例：降级为数据预拉（暖列表与头部分片），到点仍走普通重载但明显更快
+            prefetchTvodData(url, raw);
+            return;
+        }
+        try {
+            final VideoView pv = new VideoView(this);
+            livePlayerManager.refreshPlayer(pv);
+            pv.setScreenScaleType(livePlayerManager.getLivePlayerScale());
+            pv.setMute(true);
+            pv.setProgressManager(null);
+            android.view.ViewGroup parent = (android.view.ViewGroup) mVideoView.getParent();
+            int idx = parent.indexOfChild(mVideoView);
+            parent.addView(pv, idx, new android.view.ViewGroup.MarginLayoutParams(mVideoView.getLayoutParams()));
+            pv.addOnStateChangeListener(new xyz.doikki.videoplayer.player.BaseVideoView.SimpleOnStateChangeListener() {
+                @Override
+                public void onPlayStateChanged(int playState) {
+                    if (pv != preView) return;
+                    if (playState == VideoView.STATE_PREPARED) {
+                        try {
+                            pv.pause();
+                            if (preResumePosMs > 0) pv.seekTo((int) preResumePosMs);
+                        } catch (Throwable ignored) {
+                        }
+                        preReady = true;
+                    } else if (playState == VideoView.STATE_ERROR) {
+                        cancelPreBuffer(); // 预备失败：到点走普通重载兜底
+                    }
+                }
+            });
+            preView = pv;
+            pv.setUrl(url, setPlayHeaders(raw));
+            pv.start();
+        } catch (Throwable th) {
+            th.printStackTrace();
+            cancelPreBuffer();
+        }
+    }
+
+    // 主列表播完：把预备好的第二个播放器换上来（控制器随迁、旧的释放），无缝续播
+    private void swapToPrePlayer() {
+        VideoView old = mVideoView;
+        VideoView pv = preView;
+        if (pv == null) return;
+        preView = null;
+        preReady = false;
+        try {
+            old.setVideoController(null);
+            pv.setVideoController(controller);
+            pv.setMute(false);
+            if (preResumePosMs > 0 && Math.abs(pv.getCurrentPosition() - preResumePosMs) > 1500)
+                pv.seekTo((int) preResumePosMs);
+            int speedIndex = Hawk.get(HawkConfig.LIVE_SPEED_INDEX, 0);
+            if (speedIndex > 0 && speedIndex < LIVE_SPEEDS.length) pv.setSpeed(LIVE_SPEEDS[speedIndex]);
+            pv.resume();
+        } catch (Throwable th) {
+            th.printStackTrace();
+        }
+        mVideoView = pv;
+        try {
+            old.release();
+            android.view.ViewGroup parent = (android.view.ViewGroup) old.getParent();
+            if (parent != null) parent.removeView(old);
+        } catch (Throwable ignored) {
+        }
+        startTvodEndWatch();
+        updatePlaybackBadge();
+    }
+
+    private void cancelPreBuffer() {
+        VideoView pv = preView;
+        preView = null; // 先摘引用，防 release 过程中的回调重入
+        preReady = false;
+        preResumePosMs = -1;
+        if (pv != null) {
+            try {
+                pv.release();
+                android.view.ViewGroup parent = (android.view.ViewGroup) pv.getParent();
+                if (parent != null) parent.removeView(pv);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    // MPV 降级数据预拉：列表全文 + 头部 6 个分片各拉前段，暖 DNS/连接/CDN 边缘
+    private void prefetchTvodData(final String url, final String raw) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    java.util.Map<String, String> headers = setPlayHeaders(raw);
+                    String list = httpWarmGet(url, headers, 1024 * 1024);
+                    if (list == null) return;
+                    java.util.List<String> media = new java.util.ArrayList<>();
+                    for (String line : list.split("\n")) {
+                        String t = line.trim();
+                        if (!t.isEmpty() && !t.startsWith("#")) media.add(resolveUrl(url, t));
+                    }
+                    if (media.isEmpty()) return;
+                    if (media.get(0).contains(".m3u8")) {
+                        String child = httpWarmGet(media.get(0), headers, 1024 * 1024);
+                        if (child == null) return;
+                        int n = 0;
+                        for (String line : child.split("\n")) {
+                            if (n >= 6) break;
+                            String t = line.trim();
+                            if (t.isEmpty() || t.startsWith("#")) continue;
+                            httpWarmGet(resolveUrl(media.get(0), t), headers, 512 * 1024);
+                            n++;
+                        }
+                    } else {
+                        int n = 0;
+                        for (String seg : media) {
+                            if (n >= 6) break;
+                            httpWarmGet(seg, headers, 512 * 1024);
+                            n++;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }).start();
+    }
+
+    private static String resolveUrl(String base, String rel) {
+        try {
+            return new java.net.URL(new java.net.URL(base), rel).toString();
+        } catch (Throwable th) {
+            return rel;
+        }
+    }
+
+    private static String httpWarmGet(String url, java.util.Map<String, String> headers, int maxBytes) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            if (headers != null) {
+                for (java.util.Map.Entry<String, String> e : headers.entrySet()) {
+                    conn.setRequestProperty(e.getKey(), e.getValue());
+                }
+            }
+            java.io.InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int r;
+            int total = 0;
+            while ((r = in.read(buf)) > 0) {
+                out.write(buf, 0, r);
+                total += r;
+                if (total >= maxBytes) break;
+            }
+            in.close();
+            return out.toString("UTF-8");
+        } catch (Throwable th) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
         }
     }
 
@@ -1426,6 +1651,7 @@ public class LivePlayActivity extends BaseActivity {
 
     private boolean replayChannel() {
         if (mVideoView == null) return true;
+        cancelPreBuffer();
         if (audioWallpaper != null) audioWallpaper.setVisibility(View.GONE);
         mVideoView.release();
         currentLiveChannelItem = getLiveChannels(currentChannelGroupIndex).get(currentLiveChannelIndex);
@@ -1457,6 +1683,7 @@ public class LivePlayActivity extends BaseActivity {
         isTvodShift = false;
         tvodStartMs = 0;
         pendingTvodSeekMs = -1;
+        cancelPreBuffer();
         if ((channelGroupIndex == currentChannelGroupIndex && liveChannelIndex == currentLiveChannelIndex && !changeSource)
                 || (changeSource && currentLiveChannelItem.getSourceNum() == 1)) {
             showChannelInfo();
@@ -1828,6 +2055,10 @@ public class LivePlayActivity extends BaseActivity {
                         }
                         // TVOD 时移的固定列表播到尾：起点不变、终点顺延到现在重载续播（终点随时间更新），位置接回原处
                         if (playState == VideoView.STATE_PLAYBACK_COMPLETED && isTvodShift) {
+                            if (preReady && preView != null) {
+                                swapToPrePlayer();
+                                break;
+                            }
                             long donePos = 0;
                             try {
                                 donePos = mVideoView.getCurrentPosition();
