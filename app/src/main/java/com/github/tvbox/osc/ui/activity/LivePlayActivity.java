@@ -1371,7 +1371,7 @@ public class LivePlayActivity extends BaseActivity {
         currentLiveChannelItem = getLiveChannels(currentChannelGroupIndex).get(currentLiveChannelIndex);
         Hawk.put(HawkConfig.LIVE_CHANNEL, currentLiveChannelItem.getChannelName());
         HawkUtils.setLastLiveChannelGroup(liveChannelGroupList.get(currentChannelGroupIndex).getGroupName());
-        livePlayerManager.getLiveChannelPlayer(mVideoView, currentLiveChannelItem.getChannelName());
+        livePlayerManager.getLiveChannelPlayer(mVideoView, currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getUrl());
         channel_Name = currentLiveChannelItem;
         currentLiveChannelItem.setinclude_back(currentLiveChannelItem.getUrl().indexOf("PLTV/8888") != -1);
         mHandler.post(tv_sys_timeRunnable);
@@ -1405,7 +1405,7 @@ public class LivePlayActivity extends BaseActivity {
             currentLiveChannelItem = getLiveChannels(currentChannelGroupIndex).get(currentLiveChannelIndex);
             Hawk.put(HawkConfig.LIVE_CHANNEL, currentLiveChannelItem.getChannelName());
             HawkUtils.setLastLiveChannelGroup(liveChannelGroupList.get(currentChannelGroupIndex).getGroupName());
-            livePlayerManager.getLiveChannelPlayer(mVideoView, currentLiveChannelItem.getChannelName());
+            livePlayerManager.getLiveChannelPlayer(mVideoView, currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getUrl());
         }
         channel_Name = currentLiveChannelItem;
         currentLiveChannelItem.setinclude_back(currentLiveChannelItem.getUrl().indexOf("PLTV/8888") != -1);
@@ -2348,22 +2348,26 @@ public class LivePlayActivity extends BaseActivity {
                 boolean prefSelect = false;
                 switch (position) {
                     case 0:
+                        prefSelect = !Hawk.get(HawkConfig.LIVE_DECODE_MEMORY, true);
+                        Hawk.put(HawkConfig.LIVE_DECODE_MEMORY, prefSelect);
+                        break;
+                    case 1:
                         prefSelect = !Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false);
                         Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, prefSelect);
                         break;
-                    case 1:
+                    case 2:
                         prefSelect = !Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true);
                         Hawk.put(HawkConfig.LIVE_TIME_SHIFT, prefSelect);
                         break;
-                    case 2:
+                    case 3:
                         prefSelect = !Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false);
                         Hawk.put(HawkConfig.LIVE_TRACK_MEMORY, prefSelect);
                         break;
-                    case 3:
+                    case 4:
                         prefSelect = !Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false);
                         Hawk.put(HawkConfig.LIVE_QUICK_EXIT, prefSelect);
                         break;
-                    case 4:
+                    case 5:
                         prefSelect = !Hawk.get(HawkConfig.LIVE_BOOT_START, false);
                         Hawk.put(HawkConfig.LIVE_BOOT_START, prefSelect);
                         break;
@@ -2794,7 +2798,7 @@ public class LivePlayActivity extends BaseActivity {
         ArrayList<String> categoryItems = new ArrayList<>(Arrays.asList("跨选分类", "关闭密码"));
         ArrayList<String> subscribeItems = new ArrayList<>(Arrays.asList("频道搜索", "列表订阅", "EPG订阅", "推送频道"));
         ArrayList<String> displayItems = new ArrayList<>(Arrays.asList("显示时间", "显示网速", "列表图标", "隐藏台标", "关闭EPG", "隐藏频道号", "文字大小", "信息面板", "回放标识"));
-        ArrayList<String> personalItems = new ArrayList<>(Arrays.asList("换台反转", "时移回看", "轨道记忆", "快速退出", "开机自启"));
+        ArrayList<String> personalItems = new ArrayList<>(Arrays.asList("解码记忆", "换台反转", "时移回看", "轨道记忆", "快速退出", "开机自启"));
         ArrayList<String> uiItems = new ArrayList<>(Arrays.asList("本地视频", "本地音乐", "音频壁纸", "屏保"));
         ArrayList<String> otherItems = new ArrayList<>(Arrays.asList("AI字幕", "字幕翻译", "开始录制", "停止录制"));
         ArrayList<String> manageItems = new ArrayList<>(Arrays.asList("解码配置", "应用设置", "退出直播"));
@@ -2842,11 +2846,12 @@ public class LivePlayActivity extends BaseActivity {
         liveSettingGroupList.get(5).getLiveSettingItems().get(7).setItemName("信息面板（" + initStyleNames[Hawk.get(HawkConfig.LIVE_INFO_STYLE, 0)] + "）");
         liveSettingGroupList.get(5).getLiveSettingItems().get(8).setItemSelected(Hawk.get(HawkConfig.LIVE_PLAYBACK_BADGE, true));
         // 偏好设置（RTSP走TCP 已移入播放设置；时移总开关在此，播放设置里是时移结束行为）
-        liveSettingGroupList.get(6).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
-        liveSettingGroupList.get(6).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_DECODE_MEMORY, true));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(2).setItemSelected(Hawk.get(HawkConfig.LIVE_TIME_SHIFT, true));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(3).setItemSelected(Hawk.get(HawkConfig.LIVE_TRACK_MEMORY, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(4).setItemSelected(Hawk.get(HawkConfig.LIVE_QUICK_EXIT, false));
+        liveSettingGroupList.get(6).getLiveSettingItems().get(5).setItemSelected(Hawk.get(HawkConfig.LIVE_BOOT_START, false));
         // 界面设置
         liveSettingGroupList.get(7).getLiveSettingItems().get(0).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_VIDEO, true));
         liveSettingGroupList.get(7).getLiveSettingItems().get(1).setItemSelected(Hawk.get(HawkConfig.LIVE_LOCAL_MUSIC, true));
@@ -2950,16 +2955,16 @@ public class LivePlayActivity extends BaseActivity {
         switch (category) {
             case 0: // 解码方式
                 if (currentLiveChannelItem == null) {
-                    livePlayerManager.changeLivePlayerType(mVideoView, index, null);
+                    livePlayerManager.changeLivePlayerType(mVideoView, index, null, null);
                 } else {
                     mVideoView.release();
-                    livePlayerManager.changeLivePlayerType(mVideoView, index, currentLiveChannelItem.getChannelName());
+                    livePlayerManager.changeLivePlayerType(mVideoView, index, currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getUrl());
                     mVideoView.setUrl(currentLiveChannelItem.getUrl(), setPlayHeaders(currentLiveChannelItem.getUrl()));
                     mVideoView.start();
                 }
                 break;
             case 1: // 画面比例
-                livePlayerManager.changeLivePlayerScale(mVideoView, index, currentLiveChannelItem == null ? null : currentLiveChannelItem.getChannelName());
+                livePlayerManager.changeLivePlayerScale(mVideoView, index, currentLiveChannelItem == null ? null : currentLiveChannelItem.getChannelName(), currentLiveChannelItem == null ? null : currentLiveChannelItem.getUrl());
                 break;
             case 2: // 超时换源
                 Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, index);
@@ -3083,7 +3088,7 @@ public class LivePlayActivity extends BaseActivity {
             Toast.makeText(mContext, "IJK 设置已保存，下次使用 IJK 时生效", Toast.LENGTH_SHORT).show();
             return;
         }
-        livePlayerManager.changeLivePlayerType(mVideoView, hard ? 1 : 2, currentLiveChannelItem.getChannelName());
+        livePlayerManager.changeLivePlayerType(mVideoView, hard ? 1 : 2, currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getUrl());
         replayChannel();
         Toast.makeText(mContext, "IJK 设置已生效", Toast.LENGTH_SHORT).show();
     }
@@ -3115,7 +3120,7 @@ public class LivePlayActivity extends BaseActivity {
         }
         int typeIdx = livePlayerManager.getLivePlayerType();
         if (typeIdx == 3 || typeIdx == 4) {
-            livePlayerManager.changeLivePlayerType(mVideoView, hard ? 3 : 4, currentLiveChannelItem.getChannelName());
+            livePlayerManager.changeLivePlayerType(mVideoView, hard ? 3 : 4, currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getUrl());
             replayChannel();
             Toast.makeText(mContext, "EXO 设置已生效", Toast.LENGTH_SHORT).show();
         } else if (typeIdx == 7) {
@@ -3148,7 +3153,7 @@ public class LivePlayActivity extends BaseActivity {
             Toast.makeText(mContext, "MPV 设置已保存，下次使用 MPV 时生效", Toast.LENGTH_SHORT).show();
             return;
         }
-        livePlayerManager.changeLivePlayerType(mVideoView, typeIdx, currentLiveChannelItem.getChannelName());
+        livePlayerManager.changeLivePlayerType(mVideoView, typeIdx, currentLiveChannelItem.getChannelName(), currentLiveChannelItem.getUrl());
         replayChannel();
         Toast.makeText(mContext, "MPV 设置已生效", Toast.LENGTH_SHORT).show();
     }

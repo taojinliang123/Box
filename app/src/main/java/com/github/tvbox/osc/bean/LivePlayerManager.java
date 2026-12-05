@@ -20,6 +20,15 @@ public class LivePlayerManager {
     JSONObject defaultPlayerConfig = new JSONObject();
     JSONObject currentPlayerConfig;
 
+    // 解码记忆键：频道名 + 源地址——同台不同源分别记（4K 线路记 MPV、普通线路记 EXO 互不干扰）
+    private static String memoryKey(String channelName, String sourceUrl) {
+        return "decmem|" + channelName + "|" + (sourceUrl == null ? "" : sourceUrl);
+    }
+
+    private static boolean decodeMemoryOn() {
+        return Hawk.get(HawkConfig.LIVE_DECODE_MEMORY, true);
+    }
+
     public void init(VideoView videoView) {
         try {
             int playerType = Hawk.get(HawkConfig.LIVE_PLAYER_TYPE, -1);
@@ -46,8 +55,12 @@ public class LivePlayerManager {
         }
     }
 
-    public void getLiveChannelPlayer(VideoView videoView, String channelName) {
-        JSONObject playerConfig = Hawk.get(channelName, null);
+    public void getLiveChannelPlayer(VideoView videoView, String channelName, String sourceUrl) {
+        JSONObject playerConfig = null;
+        if (decodeMemoryOn()) {
+            playerConfig = Hawk.get(memoryKey(channelName, sourceUrl), null);
+            if (playerConfig == null) playerConfig = Hawk.get(channelName, null); // 兼容旧版只按频道名的记忆
+        }
         if (playerConfig == null) {
             if (!currentPlayerConfig.toString().equals(defaultPlayerConfig.toString()))
                 getDefaultLiveChannelPlayer(videoView);
@@ -111,7 +124,7 @@ public class LivePlayerManager {
         if (currentPlayerConfig != null) PlayerHelper.updateCfg(videoView, currentPlayerConfig);
     }
 
-    public void changeLivePlayerType(VideoView videoView, int playerType, String channelName) {
+    public void changeLivePlayerType(VideoView videoView, int playerType, String channelName, String sourceUrl) {
         JSONObject playerConfig = currentPlayerConfig;
         try {
             switch (playerType) {
@@ -160,8 +173,8 @@ public class LivePlayerManager {
         }
         PlayerHelper.updateCfg(videoView, playerConfig);
 
-        if (channelName == null) {
-            // 无频道（还没配地址）时改的是默认：写回全局键（init 的默认值正来自这些键），并同步内存默认
+        if (channelName == null || !decodeMemoryOn()) {
+            // 无频道（还没配地址）、或解码记忆关闭时改的是默认：写回全局键（init 的默认值正来自这些键），并同步内存默认
             try {
                 Hawk.put(HawkConfig.LIVE_PLAYER_TYPE, playerConfig.getInt("pl"));
                 Hawk.put(HawkConfig.IJK_CODEC, playerConfig.optString("ijk", "软解码"));
@@ -176,9 +189,9 @@ public class LivePlayerManager {
                 e.printStackTrace();
             }
         } else if (playerConfig.toString().equals(defaultPlayerConfig.toString())) {
-            Hawk.delete(channelName);
+            Hawk.delete(memoryKey(channelName, sourceUrl));
         } else {
-            Hawk.put(channelName, playerConfig);
+            Hawk.put(memoryKey(channelName, sourceUrl), playerConfig);
         }
 
         currentPlayerConfig = playerConfig;
@@ -217,7 +230,7 @@ public class LivePlayerManager {
         PlayerHelper.updateCfg(videoView, currentPlayerConfig != null ? currentPlayerConfig : defaultPlayerConfig);
     }
 
-    public void changeLivePlayerScale(@NonNull VideoView videoView, int playerScale, String channelName){
+    public void changeLivePlayerScale(@NonNull VideoView videoView, int playerScale, String channelName, String sourceUrl){
         videoView.setScreenScaleType(playerScale);
 
         JSONObject playerConfig = currentPlayerConfig;
@@ -226,8 +239,8 @@ public class LivePlayerManager {
         } catch (JSONException e) {
             e.printStackTrace();
         }
-        if (channelName == null) {
-            // 无频道时改默认比例（init 的默认值来自 PLAY_SCALE）
+        if (channelName == null || !decodeMemoryOn()) {
+            // 无频道、或解码记忆关闭时改默认比例（init 的默认值来自 PLAY_SCALE）
             Hawk.put(HawkConfig.PLAY_SCALE, playerScale);
             try {
                 defaultPlayerConfig.put("sc", playerScale);
@@ -235,9 +248,9 @@ public class LivePlayerManager {
                 e.printStackTrace();
             }
         } else if (playerConfig.toString().equals(defaultPlayerConfig.toString())) {
-            Hawk.delete(channelName);
+            Hawk.delete(memoryKey(channelName, sourceUrl));
         } else {
-            Hawk.put(channelName, playerConfig);
+            Hawk.put(memoryKey(channelName, sourceUrl), playerConfig);
         }
 
         currentPlayerConfig = playerConfig;
